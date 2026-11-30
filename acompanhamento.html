@@ -31,6 +31,7 @@ function mapEntryFromDB(r){
   return { id:r.id, athleteId:r.athlete_id, team:r.team, product:r.product, theme:r.theme, format:r.format, date:r.post_date, roteiro:r.roteiro||'',
     status:{ postou:r.postou, collab:r.collab, obs:r.obs||'',
       metrics:{views:r.metric_views||0, likes:r.metric_likes||0, comments:r.metric_comments||0, shares:r.metric_shares||0, saves:r.metric_saves||0} },
+    postUrl:r.post_url||'',
     ...camposEnvioDeLinha(r) };
 }
 async function carregarMes(ym){
@@ -39,11 +40,22 @@ async function carregarMes(ym){
   const { data: entriesData } = await sb.from('entries').select('*').eq('cycle_id', cycleRow.id);
   State.cycle = { ym, id:cycleRow.id, entries:(entriesData||[]).map(mapEntryFromDB) };
 }
+// "1.500", "1,5k", "2 mil" etc. viram número inteiro; texto sem número vira 0
+function numeroMetrica(v){
+  let t = String(v ?? '').trim().toLowerCase().replace(/\s/g,'');
+  if(!t) return 0;
+  const mult = /(mil|k)$/.test(t) ? 1000 : /m$/.test(t) ? 1000000 : 1;
+  t = t.replace(/(mil|k|m)$/,'');
+  t = mult > 1 ? t.replace(',', '.') : t.replace(/\./g,'').replace(',', '.');
+  const n = Math.round(parseFloat(t) * mult);
+  return Number.isFinite(n) ? n : 0;
+}
 async function persistOneEntry(entry){
-  await sb.from('entries').update({ postou:entry.status?.postou||null, collab:entry.status?.collab||null, obs:entry.status?.obs||'',
-    metric_views:entry.status?.metrics?.views||0, metric_likes:entry.status?.metrics?.likes||0,
-    metric_comments:entry.status?.metrics?.comments||0, metric_shares:entry.status?.metrics?.shares||0, metric_saves:entry.status?.metrics?.saves||0
-  }).eq('id', entry.id);
+  const m = entry.status?.metrics || {};
+  const { error } = await sb.from('entries').update({ postou:entry.status?.postou||null, collab:entry.status?.collab||null, obs:entry.status?.obs||'',
+    metric_views:numeroMetrica(m.views), metric_likes:numeroMetrica(m.likes), metric_comments:numeroMetrica(m.comments),
+    metric_shares:numeroMetrica(m.shares), metric_saves:numeroMetrica(m.saves) }).eq('id', entry.id);
+  if(error) throw error;
 }
 function athleteName(id){ const a = State.athletes.find(x=>x.id===id); return a?a.name:'(removido)'; }
 
@@ -58,12 +70,56 @@ function ligarBotoesRoteiro(raiz){
     abrirRoteiroDaEquipe(e, athleteName(e.athleteId), ()=>{ const td = document.querySelector(`[data-celula-roteiro="${e.id}"]`); if(td){ td.innerHTML = celulaRoteiroHtml(e); ligarBotoesRoteiro(td); } });
   });
 }
+/* ---------- Relatório PDF personalizado (logo, tópicos escolhidos) ---------- */
+function abrirRelatorioAcompanhamento(){
+  const equipes = [...new Set(State.cycle.entries.map(e=>e.team).filter(Boolean))];
+  const TOP = [['resumo','Resumo do mês'],['ranking','Ranking por visualizações'],['tabela','Tabela por atleta'],['top','Top 5 posts'],['obs','Observações']];
+  openModal(`<button class="modal-close" id="modalCloseBtn">&times;</button><h3>Relatório de acompanhamento — ${fmtMonthLabel(State.currentCycleYM)}</h3>
+    <div class="field"><label>Equipe</label><select id="rlEquipe"><option value="">Todas</option>${equipes.map(t=>`<option>${escHtml(t)}</option>`).join('')}</select></div>
+    <div class="field"><label>Tópicos</label>${TOP.map(([k,l])=>`<label style="display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; font-size:13px; color:var(--ink); margin:4px 0;"><input type="checkbox" data-rl="${k}" checked style="width:16px;height:16px;"> ${l}</label>`).join('')}</div>
+    <div class="field"><label>Comentário no topo (opcional)</label><textarea id="rlNota" style="min-height:60px;" placeholder="Ex: destaque pro lançamento do Recovery"></textarea></div>
+    <div class="row" style="justify-content:flex-end;"><button class="btn btn-primary" id="rlGerar">Gerar PDF</button></div>`);
+  document.getElementById('modalCloseBtn').onclick = closeModal;
+  document.getElementById('rlGerar').onclick = ()=>{
+    const eq = document.getElementById('rlEquipe').value, on = k=> document.querySelector(`[data-rl="${k}"]`).checked, nota = document.getElementById('rlNota').value.trim();
+    const ents = State.cycle.entries.filter(e=> !eq || e.team===eq), N = v=> Number(v)||0, fmt = v=> N(v).toLocaleString('pt-BR');
+    const tot = k=> ents.reduce((t,e)=> t + N(e.status?.metrics?.[k]), 0), postou = ents.filter(e=>e.status?.postou==='sim').length;
+    const porAtleta = {}; ents.forEach(e=>{ const a = porAtleta[e.athleteId] = porAtleta[e.athleteId] || {nome:athleteName(e.athleteId), team:e.team, posts:0, postou:0, views:0, likes:0, comments:0, shares:0, saves:0};
+      a.posts++; if(e.status?.postou==='sim') a.postou++; ['views','likes','comments','shares','saves'].forEach(k=> a[k] += N(e.status?.metrics?.[k])); });
+    const atletas = Object.values(porAtleta).sort((x,y)=> y.views - x.views), maxV = Math.max(1, ...atletas.map(a=>a.views));
+    const top = ents.filter(e=> N(e.status?.metrics?.views)).sort((x,y)=> N(y.status.metrics.views) - N(x.status.metrics.views)).slice(0,5);
+    const kpi = (v,l)=> `<div class="k"><b>${v}</b><span>${l}</span></div>`;
+    const w = window.open('', '_blank');
+    w.document.write(`<html><head><meta charset="utf-8"><title>Relatório ${fmtMonthLabel(State.currentCycleYM)}${eq?' · '+escHtml(eq):''}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800&family=Maven+Pro:wght@400;600&display=swap" rel="stylesheet">
+    <style>*{box-sizing:border-box}body{margin:0;font-family:'Maven Pro',Arial,sans-serif;color:#1a1315;font-size:12.5px}h1,h2,b{font-family:Montserrat,Arial,sans-serif}
+    .capa{background:linear-gradient(135deg,#731b58,#e3055f);color:#fff;padding:34px 40px;display:flex;align-items:center;gap:22px}.capa img{height:46px}.capa h1{margin:0;font-size:24px}.capa p{margin:4px 0 0;opacity:.85}
+    .wrap{padding:26px 40px}h2{font-size:15px;margin:26px 0 10px;padding-bottom:6px;border-bottom:3px solid #e96709;display:inline-block}
+    .ks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.k{background:#f6f1ec;border-radius:12px;padding:14px}.k b{display:block;font-size:20px;color:#e96709}.k span{color:#6b6166;font-size:11px}
+    table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid #eee;text-align:left}th{font-size:10.5px;text-transform:uppercase;color:#6b6166}td.n,th.n{text-align:right}
+    .bar{height:8px;border-radius:6px;background:linear-gradient(90deg,#e96709,#fdcc03)}.nota{background:#fff7ef;border-left:4px solid #e96709;padding:10px 14px;border-radius:8px;margin-top:6px}
+    .rod{color:#999;font-size:10px;margin-top:30px;text-align:center}@media print{.capa,.k,.bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>
+    <div class="capa"><img src="${LOGO_SIMBOLO_BRANCO}"><div><h1>Relatório de acompanhamento</h1><p>${fmtMonthLabel(State.currentCycleYM)}${eq?` · ${escHtml(eq)}`:' · todas as equipes'}</p></div></div><div class="wrap">
+    ${nota ? `<div class="nota">${escHtml(nota)}</div>` : ''}
+    ${on('resumo') ? `<h2>Resumo do mês</h2><div class="ks">${kpi(ents.length,'posts agendados')}${kpi(ents.length?Math.round(postou/ents.length*100)+'%':'—','postagem confirmada')}${kpi(fmt(tot('views')),'visualizações')}${kpi(fmt(tot('likes')+tot('comments')+tot('shares')+tot('saves')),'interações')}</div>` : ''}
+    ${on('ranking') && atletas.length ? `<h2>Ranking por visualizações</h2><table>${atletas.slice(0,10).map((a,i)=>`<tr><td style="width:24px;"><b>${i+1}</b></td><td style="width:180px;">${escHtml(a.nome)}</td><td><div class="bar" style="width:${a.views/maxV*100}%"></div></td><td class="n" style="width:90px;">${fmt(a.views)}</td></tr>`).join('')}</table>` : ''}
+    ${on('tabela') ? `<h2>Por atleta</h2><table><thead><tr><th>Atleta</th><th>Equipe</th><th class="n">Posts</th><th class="n">Postou</th><th class="n">Views</th><th class="n">Curtidas</th><th class="n">Coment.</th><th class="n">Compart.</th><th class="n">Salvos</th></tr></thead><tbody>
+      ${atletas.map(a=>`<tr><td>${escHtml(a.nome)}</td><td>${escHtml(a.team||'')}</td><td class="n">${a.posts}</td><td class="n">${a.postou}</td><td class="n">${fmt(a.views)}</td><td class="n">${fmt(a.likes)}</td><td class="n">${fmt(a.comments)}</td><td class="n">${fmt(a.shares)}</td><td class="n">${fmt(a.saves)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${on('top') && top.length ? `<h2>Top 5 posts</h2><table><thead><tr><th>Atleta</th><th>Data</th><th>Produto</th><th class="n">Views</th><th class="n">Curtidas</th><th>Link</th></tr></thead><tbody>
+      ${top.map(e=>`<tr><td>${escHtml(athleteName(e.athleteId))}</td><td>${fmtDateBR(e.date)}</td><td>${escHtml(e.product||'')}</td><td class="n">${fmt(e.status.metrics.views)}</td><td class="n">${fmt(e.status.metrics.likes)}</td><td>${e.postUrl?`<a href="${escHtml(e.postUrl)}">ver post</a>`:'—'}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${on('obs') && ents.some(e=>e.status?.obs) ? `<h2>Observações</h2><table>${ents.filter(e=>e.status?.obs).map(e=>`<tr><td style="width:180px;">${escHtml(athleteName(e.athleteId))} · ${fmtDateBR(e.date).slice(0,5)}</td><td>${escHtml(e.status.obs)}</td></tr>`).join('')}</table>` : ''}
+    <div class="rod">FourLab Nutrition · gerado em ${new Date().toLocaleDateString('pt-BR')}</div></div>
+    <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+    w.document.close(); closeModal();
+  };
+}
+
 function viewAcompanhamento(){
   const ym = State.currentCycleYM, cycle = State.cycle;
   if(!cycle.entries.length) return `<div class="panel"><div class="empty-state"><div class="big">📋</div>Nenhum post gerado para ${fmtMonthLabel(ym)} ainda.<br>Vá em "Mês / Roteiros" pra montar o calendário primeiro.</div></div>`;
   return `<div class="panel"><div class="row" style="justify-content:space-between;">
       <div><h2>Acompanhamento — ${fmtMonthLabel(ym)}</h2><div class="desc">Marque quem postou, se aceitou collab, e as métricas. Na coluna Roteiro dá pra abrir e editar o que já foi enviado — fica marcado como alterado.</div></div>
-      <div class="row" style="gap:8px;"><button class="btn btn-ghost btn-sm" id="btnManager">Roteiros p/ manager</button><input type="month" id="acMonth" value="${ym}" style="width:auto;"></div></div></div>
+      <div class="row" style="gap:8px;"><button class="btn btn-ghost btn-sm" id="btnRelatorio">Relatório PDF</button><button class="btn btn-ghost btn-sm" id="btnManager">Roteiros p/ manager</button><input type="month" id="acMonth" value="${ym}" style="width:auto;"></div></div></div>
   <div class="panel" style="overflow-x:auto;"><table style="min-width:1100px;">
     <thead><tr><th>Atleta</th><th>Roteiro</th><th>Data</th><th>Postou?</th><th>Collab?</th><th>Visualiz.</th><th>Curtidas</th><th>Coment.</th><th>Compart.</th><th>Salvos</th><th>Obs</th></tr></thead>
     <tbody>${cycle.entries.map(e=>{
@@ -92,6 +148,7 @@ function wire(){
   };
   ligarBotoesRoteiro(document);
   document.getElementById('btnManager').onclick = ()=> abrirManager(State.currentCycleYM);
+  document.getElementById('btnRelatorio').onclick = abrirRelatorioAcompanhamento;
   document.querySelectorAll('[data-cobrar]').forEach(b=> b.onclick = ()=> abrirCobranca(State.athletes.find(x=>x.id===b.dataset.cobrar)));
   document.getElementById('btnSalvarAcompanhamento').onclick = async ()=>{
     const rows = Array.from(document.querySelectorAll('[data-entry-row]'));
@@ -105,8 +162,8 @@ function wire(){
           comments: row.querySelector('.st-comments').value, shares: row.querySelector('.st-shares').value, saves: row.querySelector('.st-saves').value } };
       touched.push(e);
     });
-    for(const e of touched) await persistOneEntry(e);
-    toast('Acompanhamento salvo');
+    try{ for(const e of touched) await persistOneEntry(e); toast('Acompanhamento salvo'); }
+    catch(err){ erroBanco(err); }
   };
 }
 function render(){ if(!State.cycle.entries.length){ document.getElementById('main').innerHTML = viewAcompanhamento(); return; } document.getElementById('main').innerHTML = viewAcompanhamento(); wire(); }
