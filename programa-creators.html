@@ -100,6 +100,15 @@ async function carregarTudo(){
   [State.creators, State.envios, State.semanas, State.mensagens, State.calendario] = r.slice(0,5).map(x=> x.data || []);
   State.entregas = r[5].error ? [] : (r[5].data || []);   // parte 9 da migração
   State.pautaOk = !r[6].error; State.pautas = r[6].data || []; State.relatorio = r[7].error ? [] : (r[7].data || []);   // parte 10
+  // Pautas prontas (ex.: dezembro) entram sozinhas no mês atual e no próximo, se ainda não existirem
+  if(State.pautaOk){ for(const ym of [todayISO().slice(0,7), addMonths(todayISO().slice(0,7), 1)]){
+    const pronta = PAUTAS_PADRAO[ym]; if(!pronta || temasDoMes(State.calendario, ym).length) continue;
+    const r1 = await sb.from('creator_pauta_mes').upsert({ ...pronta.mes, updated_at:new Date().toISOString() }).select().single();
+    const r2 = r1.error ? r1 : await sb.from('creator_calendario').insert(pronta.temas.map(t=> ({ ...t, tipo:'tema', descricao:'' }))).select();
+    if(r1.error || r2.error){ console.error(r1.error || r2.error); continue; }
+    State.pautas = State.pautas.filter(x=> x.ym!==ym).concat(r1.data); State.calendario.push(...r2.data);
+    State.calendario.sort((a,b)=> a.data.localeCompare(b.data));
+  } }
   // Primeira vez (ou modelo novo no código): cadastra as mensagens padrão que faltam. As já editadas não são mexidas.
   const faltam = MENSAGENS_PADRAO.filter(m=> !State.mensagens.some(x=> x.id===m.id));
   if(faltam.length){
@@ -151,6 +160,8 @@ function heroHtml(){
       <div><div style="font-family:var(--font-title); font-weight:800; font-size:18px;">Programa FourLab Creators</div>
         <div class="sub">CRM separado dos atletas · inscrição → 30 dias → 60 dias → creator oficial</div></div>
       <div class="links"><a href="lpcreators" target="_blank" rel="noopener">${ci('seta_fora', 13)} Landing + formulário</a><a href="creators" target="_blank" rel="noopener">${ci('seta_fora', 13)} Portal do creator</a>
+        <a href="sugestoes" title="Criar e publicar sugestões de conteúdo (escolha 'Só creators' ou 'Todos')">${ci('lampada', 13)} Sugestões de conteúdo</a>
+        <a href="#calendario" data-aba-link="calendario">${ci('relogio', 13)} Calendário e pauta</a>
         <a href="#" id="btnRelatorio" style="background:linear-gradient(100deg,#ffa53d,#ff3b6b); border-color:transparent;">${ci('guia', 13)} Relatório de acompanhamento</a>
         <a href="#" id="btnCopiarLp">Copiar link do formulário</a></div></div>
     <div class="cr-tabs">${ABAS.map(a=>`<button data-aba="${a.id}" class="${State.aba===a.id?'active':''}">${a.label}${a.id==='funil'&&novos?`<span class="badge-n">${novos}</span>`:''}</button>`).join('')}</div>
@@ -998,6 +1009,7 @@ function render(){
   const ep = q('btnEditarPautaMes'); if(ep) ep.onclick = ()=> editarPautaMes(State.calYm);
   const nt = q('btnNovoTema'); if(nt) nt.onclick = ()=> editarData(null, State.calYm + '-01', 'tema');
   q('btnRelatorio').onclick = (e)=>{ e.preventDefault(); abrirRelatorio(); };
+  document.querySelectorAll('[data-aba-link]').forEach(a=> a.onclick = (e)=>{ e.preventDefault(); State.aba = a.dataset.abaLink; history.replaceState(null, '', '#' + State.aba); render(); });
   document.querySelectorAll('[data-cal]').forEach(b=> b.onclick = ()=> editarData(State.calendario.find(d=>d.id===b.dataset.cal)));
   document.querySelectorAll('[data-cal-nav]').forEach(b=> b.onclick = ()=>{ State.calYm = addMonths(State.calYm, Number(b.dataset.calNav)); render(); });
   document.querySelectorAll('[data-cal-ev]').forEach(b=> b.onclick = (e)=>{ e.stopPropagation(); editarData(State.calendario.find(d=>d.id===b.dataset.calEv)); });
