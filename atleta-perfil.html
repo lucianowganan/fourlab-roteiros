@@ -26,7 +26,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="shared.js"></script>
 <script>
-let athlete = null, comprovantes = [], docs = null, insta = null;   // insta: undefined = migração não rodou   // docs = dados cadastrais (null = migração não rodou)
+let athlete = null, comprovantes = [], docs = null;   // docs = dados cadastrais (null = migração não rodou)
 
 // campo do formulário ↔ coluna no banco
 const CAMPOS = [
@@ -68,7 +68,6 @@ function viewPerfil(){
         ${docs ? `<a href="#secDocumentos">${ICONS.idcard} Documentos</a>` : ''}
         <a href="#secRedes">${ICONS.instagram} Redes sociais</a>
         ${recebeComissao ? `<a href="#secPagamento">${ICONS.pix} Pagamento</a>` : ''}
-        ${insta !== undefined ? `<a href="#secInstagram">${ICONS.instagram} Instagram</a>` : ''}
         <a href="#secEndereco">${ICONS.endereco} Endereço de envio</a>
         ${comprovantes.length ? `<a href="#secComprovantes">${ICONS.check} Comprovantes</a>` : ''}
         <a href="#" onclick="logout(); return false;" style="color:var(--muted);">${ICONS.sair.replace('width="14" height="14"','width="18" height="18"')} Sair</a>
@@ -108,14 +107,6 @@ function viewPerfil(){
       ${recebeComissao ? `<section class="form-section" id="secPagamento">
         <h3>Pagamento da comissão</h3><div class="hint">A comissão do cupom <strong>${escHtml(a.cupomYampi.toUpperCase())}</strong> é paga via PIX quando o saldo passa de R$ 100.</div>
         ${campo('pPix','Chave PIX', a.pixKey, {ic:ICONS.pix, placeholder:'CPF, e-mail, telefone ou chave aleatória', suffix: a.pixKey ? `${ICONS.check.replace('width="18" height="18"','width="14" height="14"')} Cadastrada` : ''})}
-      </section>` : ''}
-
-      ${insta !== undefined ? `<section class="form-section" id="secInstagram">
-        <h3>Métricas do Instagram</h3><div class="hint">Conecte sua conta (precisa ser Profissional: Criador ou Empresa) e as visualizações, curtidas, comentários e salvos dos seus posts entram sozinhos pra FourLab — sem você precisar mandar print.</div>
-        ${insta ? `<div class="row" style="gap:10px; flex-wrap:wrap;"><span class="chip static" style="color:var(--green); border-color:#bfe6cd; background:var(--green-soft);">${ICONS.check.replace('width="18" height="18"','width="13" height="13"')} Conectado${insta.username?` · @${escHtml(insta.username)}`:''}</span>
-          <span style="font-size:12px; color:var(--muted);">${insta.ultimo_sync ? `Atualizado em ${new Date(insta.ultimo_sync).toLocaleDateString('pt-BR')}` : 'Primeira atualização em até 1 dia'}</span>
-          <button type="button" class="btn btn-ghost btn-sm" id="btnInstaSair">Desconectar</button></div>${insta.erro ? `<div style="font-size:12px; color:var(--red); margin-top:6px;">Problema na última atualização: ${escHtml(insta.erro)} — conecte de novo.</div>` : ''}`
-        : `<button type="button" class="btn btn-primary" id="btnInsta">${ICONS.instagram.replace('width="18" height="18"','width="15" height="15"')} Conectar Instagram</button>`}
       </section>` : ''}
 
       <section class="form-section" id="secEndereco">
@@ -163,14 +154,6 @@ function render(){
   document.getElementById('main').innerHTML = viewPerfil();
   document.getElementById('pCep').addEventListener('blur', buscarCep);
   document.getElementById('pCep').addEventListener('input', e=>{ if(e.target.value.replace(/\D/g,'').length===8) buscarCep(); });
-  const bi = document.getElementById('btnInsta');
-  if(bi) bi.onclick = async ()=>{ bi.disabled = true; bi.innerHTML = '<span class="loader"></span> Abrindo o Instagram…';
-    const { data, error } = await invocarFuncao('instagram-meta', { modo:'auth_url' });
-    if(error || data?.error){ toast(data?.error || 'Não deu pra conectar agora — avise a FourLab'); bi.disabled = false; bi.textContent = 'Conectar Instagram'; return; }
-    location.href = data.url; };
-  const bs = document.getElementById('btnInstaSair');
-  if(bs) bs.onclick = async ()=>{ if(!confirm('Desconectar o Instagram? As métricas param de atualizar sozinhas.')) return;
-    await invocarFuncao('instagram-meta', { modo:'desconectar' }); insta = null; render(); toast('Instagram desconectado'); };
   const lc = document.getElementById('listaComprovantes'); if(lc) ligarComprovantes(lc, comprovantes);
   const cpf = document.getElementById('dCpf'), cnpj = document.getElementById('dCnpj');
   if(cpf){ cpf.oninput = ()=>{ cpf.value = fmtCPF(cpf.value); const d = soDigitos(cpf.value); document.getElementById('dCpfAviso').textContent = d.length===11 && !cpfValido(d) ? 'CPF inválido — confira os números' : ''; };
@@ -207,10 +190,6 @@ function render(){
   if(!athlete){ document.getElementById('main').innerHTML = '<div class="panel">Nenhum atleta vinculado a este login.</div>'; return; }
   const { data: comp } = await sb.from('comprovantes').select('*').eq('athlete_id', athlete.id).order('data', {ascending:false});
   comprovantes = comp || [];
-  const st = await sb.rpc('instagram_status');
-  insta = st.error ? undefined : ((st.data||[])[0] || null);
-  const qi = new URLSearchParams(location.search).get('instagram');
-  if(qi) setTimeout(()=> toast(qi==='ok' ? 'Instagram conectado ✓' : qi==='cancelado' ? 'Conexão cancelada' : 'Não deu pra conectar — confira se a conta é Profissional e tente de novo'), 400);
   const md = await sb.rpc('meus_dados_cadastrais');
   docs = md.error ? null : ((md.data||[])[0] || {});
   render();

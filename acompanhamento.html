@@ -31,7 +31,7 @@ function mapEntryFromDB(r){
   return { id:r.id, athleteId:r.athlete_id, team:r.team, product:r.product, theme:r.theme, format:r.format, date:r.post_date, roteiro:r.roteiro||'',
     status:{ postou:r.postou, collab:r.collab, obs:r.obs||'',
       metrics:{views:r.metric_views||0, likes:r.metric_likes||0, comments:r.metric_comments||0, shares:r.metric_shares||0, saves:r.metric_saves||0} },
-    metricasAuto:r.metricas_auto_em||null, postUrl:r.post_url||'',
+    postUrl:r.post_url||'',
     ...camposEnvioDeLinha(r) };
 }
 async function carregarMes(ym){
@@ -119,7 +119,7 @@ function viewAcompanhamento(){
   if(!cycle.entries.length) return `<div class="panel"><div class="empty-state"><div class="big">📋</div>Nenhum post gerado para ${fmtMonthLabel(ym)} ainda.<br>Vá em "Mês / Roteiros" pra montar o calendário primeiro.</div></div>`;
   return `<div class="panel"><div class="row" style="justify-content:space-between;">
       <div><h2>Acompanhamento — ${fmtMonthLabel(ym)}</h2><div class="desc">Marque quem postou, se aceitou collab, e as métricas. Na coluna Roteiro dá pra abrir e editar o que já foi enviado — fica marcado como alterado.</div></div>
-      <div class="row" style="gap:8px;"><button class="btn btn-ghost btn-sm" id="btnInstaSync" title="Busca as métricas de quem conectou o Instagram">Atualizar do Instagram${State.instaConectados ? ` (${State.instaConectados})` : ''}</button><button class="btn btn-ghost btn-sm" id="btnRelatorio">Relatório PDF</button><button class="btn btn-ghost btn-sm" id="btnManager">Roteiros p/ manager</button><input type="month" id="acMonth" value="${ym}" style="width:auto;"></div></div></div>
+      <div class="row" style="gap:8px;"><button class="btn btn-ghost btn-sm" id="btnRelatorio">Relatório PDF</button><button class="btn btn-ghost btn-sm" id="btnManager">Roteiros p/ manager</button><input type="month" id="acMonth" value="${ym}" style="width:auto;"></div></div></div>
   <div class="panel" style="overflow-x:auto;"><table style="min-width:1100px;">
     <thead><tr><th>Atleta</th><th>Roteiro</th><th>Data</th><th>Postou?</th><th>Collab?</th><th>Visualiz.</th><th>Curtidas</th><th>Coment.</th><th>Compart.</th><th>Salvos</th><th>Obs</th></tr></thead>
     <tbody>${cycle.entries.map(e=>{
@@ -130,7 +130,7 @@ function viewAcompanhamento(){
         <td>${e.date.split('-').reverse().join('/')}</td>
         <td><select class="st-postou"><option value="" ${s.postou===null?'selected':''}>—</option><option value="sim" ${s.postou==='sim'?'selected':''}>Sim</option><option value="nao" ${s.postou==='nao'?'selected':''}>Não</option></select></td>
         <td><select class="st-collab"><option value="" ${s.collab===null?'selected':''}>—</option><option value="sim" ${s.collab==='sim'?'selected':''}>Sim</option><option value="nao" ${s.collab==='nao'?'selected':''}>Não</option></select></td>
-        <td><input class="st-views" style="width:70px;" value="${met.views||''}">${e.metricasAuto ? `<div style="font-size:10px; color:var(--green); font-weight:700;" title="Atualizado pelo Instagram em ${new Date(e.metricasAuto).toLocaleString('pt-BR')}">auto${e.postUrl?` · <a href="${escHtml(e.postUrl)}" target="_blank" rel="noopener" style="color:var(--green);">post</a>`:''}</div>` : ''}</td>
+        <td><input class="st-views" style="width:70px;" value="${met.views||''}"></td>
         <td><input class="st-likes" style="width:60px;" value="${met.likes||''}"></td>
         <td><input class="st-comments" style="width:60px;" value="${met.comments||''}"></td>
         <td><input class="st-shares" style="width:60px;" value="${met.shares||''}"></td>
@@ -149,10 +149,6 @@ function wire(){
   ligarBotoesRoteiro(document);
   document.getElementById('btnManager').onclick = ()=> abrirManager(State.currentCycleYM);
   document.getElementById('btnRelatorio').onclick = abrirRelatorioAcompanhamento;
-  document.getElementById('btnInstaSync').onclick = async (ev)=>{ const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="loader"></span> Buscando no Instagram…';
-    const { data, error } = await invocarFuncao('instagram-meta', { modo:'sync' });
-    if(error || data?.error){ mostrarFaixaErro('Não consegui atualizar pelo Instagram.', escHtml(data?.error || error?.message || 'A função instagram-meta precisa estar publicada.')); b.disabled = false; b.textContent = 'Atualizar do Instagram'; return; }
-    toast(`${data.atualizados} post(s) atualizado(s) de ${data.contas} conta(s)`); await carregarMes(State.currentCycleYM); render(); };
   document.querySelectorAll('[data-cobrar]').forEach(b=> b.onclick = ()=> abrirCobranca(State.athletes.find(x=>x.id===b.dataset.cobrar)));
   document.getElementById('btnSalvarAcompanhamento').onclick = async ()=>{
     const rows = Array.from(document.querySelectorAll('[data-entry-row]'));
@@ -175,7 +171,6 @@ function render(){ if(!State.cycle.entries.length){ document.getElementById('mai
   const auth = await guardStaff('acompanhamento'); if(!auth) return;
   const { data: athletesData } = await sb.from('athletes').select('*').order('name');
   State.athletes = (athletesData||[]).map(mapAthleteFromDB);
-  const st = await sb.rpc('instagram_status'); State.instaConectados = (st.data||[]).length;
   await carregarMes(State.currentCycleYM);
   render();
 })();
