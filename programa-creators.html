@@ -77,7 +77,7 @@
 /* Programa FourLab Creators — área da equipe ("app dentro do app").
    CRM separado dos atletas: tabela creators (+ eventos, envios, semanas, mensagens, calendário).
    Funil: Contato recebido → Etapa 01 (30 dias) → Etapa 02 (60 dias) → Creator Oficial (vira cadastro na pasta "Creators"). */
-const State = { profile:null, tabelaOk:true, aba:'geral', calYm: todayISO().slice(0,7), creators:[], envios:[], semanas:[], entregas:[], mensagens:[], calendario:[],
+const State = { profile:null, tabelaOk:true, aba:'geral', calYm: todayISO().slice(0,7), creators:[], envios:[], semanas:[], entregas:[], mensagens:[], calendario:[], pautas:[], relatorio:[],
   busca:'', esporte:'', verArquivados:false };
 const sm = (svg, n)=> svg.replace('width="18" height="18"', `width="${n||13}" height="${n||13}"`);
 function creatorById(id){ return State.creators.find(c=>c.id===id); }
@@ -92,11 +92,14 @@ async function carregarTudo(){
     sb.from('creator_mensagens').select('*').order('ordem'),
     sb.from('creator_calendario').select('*').order('data'),
     sb.from('creator_entregas').select('*').order('created_at', {ascending:false}),
+    sb.from('creator_pauta_mes').select('*'),
+    sb.from('creator_relatorio').select('*'),
   ]);
   if(r[0].error){ console.error(r[0].error); State.tabelaOk = false; return; }
   State.tabelaOk = true;
   [State.creators, State.envios, State.semanas, State.mensagens, State.calendario] = r.slice(0,5).map(x=> x.data || []);
   State.entregas = r[5].error ? [] : (r[5].data || []);   // parte 9 da migração
+  State.pautaOk = !r[6].error; State.pautas = r[6].data || []; State.relatorio = r[7].error ? [] : (r[7].data || []);   // parte 10
   // Primeira vez (ou modelo novo no código): cadastra as mensagens padrão que faltam. As já editadas não são mexidas.
   const faltam = MENSAGENS_PADRAO.filter(m=> !State.mensagens.some(x=> x.id===m.id));
   if(faltam.length){
@@ -148,6 +151,7 @@ function heroHtml(){
       <div><div style="font-family:var(--font-title); font-weight:800; font-size:18px;">Programa FourLab Creators</div>
         <div class="sub">CRM separado dos atletas · inscrição → 30 dias → 60 dias → creator oficial</div></div>
       <div class="links"><a href="lpcreators" target="_blank" rel="noopener">${ci('seta_fora', 13)} Landing + formulário</a><a href="creators" target="_blank" rel="noopener">${ci('seta_fora', 13)} Portal do creator</a>
+        <a href="#" id="btnRelatorio" style="background:linear-gradient(100deg,#ffa53d,#ff3b6b); border-color:transparent;">${ci('guia', 13)} Relatório de acompanhamento</a>
         <a href="#" id="btnCopiarLp">Copiar link do formulário</a></div></div>
     <div class="cr-tabs">${ABAS.map(a=>`<button data-aba="${a.id}" class="${State.aba===a.id?'active':''}">${a.label}${a.id==='funil'&&novos?`<span class="badge-n">${novos}</span>`:''}</button>`).join('')}</div>
   </div>`;
@@ -686,13 +690,14 @@ function abaEnvios(){
 
 /* ---------- Calendário ---------- */
 function abaCalendario(){
-  const hoje = todayISO();
-  const futuras = State.calendario.filter(d=> (d.data_fim||d.data) >= hoje), passadas = State.calendario.filter(d=> (d.data_fim||d.data) < hoje);
-  const tipoLbl = {data:'Data', campanha:'Campanha', prova:'Prova'};
+  const hoje = todayISO(), datas = State.calendario.filter(d=> d.tipo !== 'tema');
+  const futuras = datas.filter(d=> (d.data_fim||d.data) >= hoje), passadas = datas.filter(d=> (d.data_fim||d.data) < hoje);
+  const tipoLbl = {data:'Data', campanha:'Campanha', prova:'Prova', tema:'Tema da semana'};
   const linhaData = (d)=> `<tr><td style="white-space:nowrap;"><strong>${fmtDateBR(d.data)}</strong>${d.data_fim?`<div class="sub" style="font-size:11.5px; color:var(--muted);">até ${fmtDateBR(d.data_fim)}</div>`:''}</td>
     <td><strong>${escHtml(d.titulo)}</strong><div style="font-size:12px; color:var(--muted);">${escHtml(d.descricao)}</div></td><td><span class="chip static">${tipoLbl[d.tipo]||d.tipo}</span></td>
     <td style="text-align:right;"><button class="btn btn-ghost btn-sm" data-cal="${d.id}">Editar</button></td></tr>`;
-  return `<div class="panel"><div class="card-head"><div><h2>Calendário de conteúdo dos creators</h2><div class="desc">Aparece no portal /creators. Clique num dia pra adicionar uma data, ou num evento pra editar.</div></div>
+  return `${pautaEquipeHtml(State.calYm)}
+    <div class="panel"><div class="card-head"><div><h2>Calendário de conteúdo dos creators</h2><div class="desc">Aparece no portal /creators. Clique num dia pra adicionar uma data, ou num evento pra editar.</div></div>
       <button class="btn btn-dark btn-sm" id="btnNovaData">${ICONS.plus} Nova data</button></div>
     ${calendarioMesHtml(State.calendario, State.calYm, { max:3 })}</div>
     <div class="panel" style="overflow-x:auto;"><div class="card-head"><div><h2>Próximas datas</h2><div class="desc">${futuras.length} data(s)</div></div></div>
@@ -701,28 +706,208 @@ function abaCalendario(){
     ${passadas.length ? `<details style="margin-top:14px;"><summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">Datas passadas (${passadas.length})</summary>
       <table><tbody>${passadas.slice().reverse().map(linhaData).join('')}</tbody></table></details>` : ''}</div>`;
 }
-function editarData(d, dia){
-  const nova = !d; d = d || { data:dia||todayISO(), data_fim:'', titulo:'', descricao:'', tipo:'data' };
-  openModal(`<button class="modal-close" id="mClose">&times;</button><h3>${nova?'Nova data':'Editar data'}</h3>
-    <div class="field"><label>Título</label><input id="dTitulo" value="${escHtml(d.titulo)}" placeholder="Ex.: Black November, Dia do Ciclista, L'Étape..."></div>
+// Pauta do mês (calendário de conteúdos que os creators veem no portal)
+function pautaEquipeHtml(ym){
+  const pm = State.pautas.find(x=> x.ym===ym), temas = temasDoMes(State.calendario, ym), pronta = PAUTAS_PADRAO[ym];
+  if(!State.pautaOk) return `<div class="panel" style="background:var(--orange-soft);"><strong>Pauta do mês:</strong> rode <code>migrations/2026-11-30_creators_10_pauta_relatorio.sql</code> no Supabase pra liberar.</div>`;
+  return `<div class="panel"><div class="card-head"><div><h2>Pauta do mês · ${escHtml(fmtMonthLabel(ym))}</h2><div class="desc">Temas da semana, produto sugerido, caminhos e stories. Os creators veem no portal, no Calendário e no Início.</div></div>
+      <div class="row" style="gap:8px;">${pronta && !temas.length ? `<button class="btn btn-sm btn-grad" id="btnImportarPauta">${ci('guia')} Importar pauta de ${escHtml(fmtMonthLabel(ym).split('/')[0].toLowerCase())}</button>` : ''}
+        <button class="btn btn-ghost btn-sm" id="btnEditarPautaMes">${ci('guia')} ${pm ? 'Editar objetivo e orientações' : 'Criar pauta do mês'}</button>
+        <button class="btn btn-dark btn-sm" id="btnNovoTema">${ICONS.plus} Tema da semana</button></div></div>
+    ${pm && pm.objetivo ? `<div style="background:#fde6ea; border-radius:12px; padding:10px 14px; font-size:13px; margin-bottom:10px;"><strong style="color:var(--pink);">OBJETIVO</strong> · ${escHtml(pm.objetivo)}</div>` : ''}
+    ${pm ? `<div style="font-size:12.5px; color:var(--muted); margin-bottom:10px;">${escHtml(pm.frequencia||'')}${pm.pdf_url ? ` · <a href="${escHtml(pm.pdf_url)}" target="_blank" rel="noopener">PDF da pauta</a>` : ''}</div>` : ''}
+    ${temas.length ? `<table><thead><tr><th>Semana</th><th>Período</th><th>Tema central</th><th>Produto sugerido</th><th></th></tr></thead><tbody>
+      ${temas.map((t,i)=>`<tr><td>${String(i+1).padStart(2,'0')}</td><td style="white-space:nowrap;">${escHtml(periodoCurto(t))}</td><td><strong>${escHtml(t.titulo)}</strong><div style="font-size:11.5px; color:var(--muted);">${linhasDe(t.caminhos).length} caminhos · ${linhasDe(t.stories).length} stories</div></td><td>${escHtml(t.produto)}</td>
+        <td style="text-align:right;"><button class="btn btn-ghost btn-sm" data-cal="${t.id}">Editar</button></td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty-state" style="padding:16px;">Nenhum tema neste mês.${pronta ? ' Clique em <strong>Importar pauta</strong> pra trazer a pauta pronta.' : ' Adicione os temas da semana.'}</div>`}
+  </div>`;
+}
+async function importarPauta(ym){
+  const pronta = PAUTAS_PADRAO[ym]; if(!pronta) return;
+  if(!confirm(`Importar a pauta de ${fmtMonthLabel(ym)} (${pronta.temas.length} temas da semana)? Os creators passam a ver no portal.`)) return;
+  const r1 = await sb.from('creator_pauta_mes').upsert({ ...pronta.mes, updated_at:new Date().toISOString() }).select().single();
+  if(r1.error){ erroBanco(r1.error, 'migrations/2026-11-30_creators_10_pauta_relatorio.sql'); return; }
+  const r2 = await sb.from('creator_calendario').insert(pronta.temas.map(t=> ({ ...t, tipo:'tema', descricao:'' }))).select();
+  if(r2.error){ erroBanco(r2.error, 'migrations/2026-11-30_creators_10_pauta_relatorio.sql'); return; }
+  State.pautas = State.pautas.filter(x=> x.ym!==ym).concat(r1.data); State.calendario.push(...r2.data); State.calendario.sort((a,b)=> a.data.localeCompare(b.data));
+  toast('Pauta importada'); render();
+}
+function editarPautaMes(ym){
+  const pm = State.pautas.find(x=> x.ym===ym) || { ym, titulo:`Calendário de sugestões para creators · ${fmtMonthLabel(ym).split('/')[0]}`, objetivo:'', frequencia:'1 vídeo por semana · 3 stories por semana', orientacoes:'', pdf_url:'' };
+  openModal(`<button class="modal-close" id="mClose">&times;</button><h3>Pauta de ${escHtml(fmtMonthLabel(ym))}</h3>
+    <div class="field"><label>Título</label><input id="pTitulo" value="${escHtml(pm.titulo)}"></div>
+    <div class="field"><label>Objetivo do mês</label><textarea id="pObj" style="min-height:70px;">${escHtml(pm.objetivo)}</textarea></div>
+    <div class="field"><label>Frequência</label><input id="pFreq" value="${escHtml(pm.frequencia)}"></div>
+    <div class="field"><label>Orientações gerais (uma por linha)</label><textarea id="pOri" style="min-height:130px;">${escHtml(pm.orientacoes)}</textarea></div>
+    <div class="field"><label>Link do PDF (opcional)</label><input id="pPdf" value="${escHtml(pm.pdf_url)}" placeholder="https://... ou assets/creators/arquivo.pdf"></div>
+    <div class="row" style="justify-content:flex-end;"><button class="btn btn-primary" id="pOk">Salvar</button></div>`, {largo:true});
+  q('mClose').onclick = closeModal;
+  q('pOk').onclick = async ()=>{
+    const row = { ym, titulo:q('pTitulo').value.trim(), objetivo:q('pObj').value.trim(), frequencia:q('pFreq').value.trim(), orientacoes:q('pOri').value.trim(), pdf_url:q('pPdf').value.trim(), updated_at:new Date().toISOString() };
+    const { data, error } = await sb.from('creator_pauta_mes').upsert(row).select().single();
+    if(error){ erroBanco(error, 'migrations/2026-11-30_creators_10_pauta_relatorio.sql'); return; }
+    State.pautas = State.pautas.filter(x=> x.ym!==ym).concat(data); closeModal(); toast('Pauta salva'); render();
+  };
+}
+function editarData(d, dia, tipoNovo){
+  const nova = !d; d = d || { data:dia||todayISO(), data_fim:'', titulo:'', descricao:'', tipo:tipoNovo||'data', produto:'', caminhos:'', stories:'' };
+  const tema = ()=> q('dTipo').value === 'tema';
+  openModal(`<button class="modal-close" id="mClose">&times;</button><h3>${nova?'Nova data':'Editar'}</h3>
+    <div class="field"><label>Título</label><input id="dTitulo" value="${escHtml(d.titulo)}" placeholder="Ex.: Black November, Calor e hidratação..."></div>
     <div class="grid-3" style="gap:12px;"><div class="field"><label>Data</label><input type="date" id="dData" value="${d.data||''}"></div>
       <div class="field"><label>Até (opcional)</label><input type="date" id="dFim" value="${d.data_fim||''}"></div>
-      <div class="field"><label>Tipo</label><select id="dTipo">${[['data','Data comemorativa'],['campanha','Campanha'],['prova','Prova']].map(([v,l])=>`<option value="${v}" ${v===d.tipo?'selected':''}>${l}</option>`).join('')}</select></div></div>
-    <div class="field"><label>Ideia de conteúdo / orientação</label><textarea id="dDesc" style="min-height:90px;">${escHtml(d.descricao)}</textarea></div>
-    <div class="row" style="justify-content:space-between;">${nova?'<span></span>':`<button class="btn btn-danger btn-sm" id="dDel">${sm(ICONS.trash)} Excluir</button>`}<button class="btn btn-primary" id="dOk">Salvar</button></div>`);
+      <div class="field"><label>Tipo</label><select id="dTipo">${[['data','Data comemorativa'],['campanha','Campanha'],['prova','Prova'],['tema','Tema da semana (pauta)']].map(([v,l])=>`<option value="${v}" ${v===d.tipo?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    <div id="dCamposTema">
+      <div class="field"><label>Produto sugerido</label><input id="dProd" value="${escHtml(d.produto||'')}" placeholder="Na.K+, Energy Gel..."></div>
+      <div class="grid-2" style="gap:12px;"><div class="field"><label>Possíveis caminhos (um por linha)</label><textarea id="dCam" style="min-height:130px;">${escHtml(d.caminhos||'')}</textarea></div>
+        <div class="field"><label>Stories: direção (um por linha)</label><textarea id="dSto" style="min-height:130px;">${escHtml(d.stories||'')}</textarea></div></div></div>
+    <div class="field" id="dCampoDesc"><label>Ideia de conteúdo / orientação</label><textarea id="dDesc" style="min-height:90px;">${escHtml(d.descricao)}</textarea></div>
+    <div class="row" style="justify-content:space-between;">${nova?'<span></span>':`<button class="btn btn-danger btn-sm" id="dDel">${sm(ICONS.trash)} Excluir</button>`}<button class="btn btn-primary" id="dOk">Salvar</button></div>`, {largo:true});
+  const alternar = ()=>{ q('dCamposTema').style.display = tema() ? '' : 'none'; q('dCampoDesc').style.display = tema() ? 'none' : ''; };
+  q('dTipo').onchange = alternar; alternar();
   q('mClose').onclick = closeModal;
   q('dOk').onclick = async ()=>{
     const row = { titulo:q('dTitulo').value.trim(), data:q('dData').value, data_fim:q('dFim').value||null, tipo:q('dTipo').value, descricao:q('dDesc').value.trim() };
+    if(row.tipo === 'tema') Object.assign(row, { produto:q('dProd').value.trim(), caminhos:q('dCam').value.trim(), stories:q('dSto').value.trim() });
     if(!row.titulo || !row.data){ toast('Preencha título e data'); return; }
     const r = nova ? await sb.from('creator_calendario').insert(row).select().single() : await sb.from('creator_calendario').update(row).eq('id', d.id).select().single();
-    if(r.error){ erroBanco(r.error, MIGRACAO_CREATORS); return; }
+    if(r.error){ erroBanco(r.error, row.tipo==='tema' ? 'migrations/2026-11-30_creators_10_pauta_relatorio.sql' : MIGRACAO_CREATORS); return; }
     if(nova) State.calendario.push(r.data); else Object.assign(State.calendario.find(x=>x.id===d.id), r.data);
-    State.calendario.sort((a,b)=> a.data.localeCompare(b.data)); closeModal(); toast('Data salva'); render();
+    State.calendario.sort((a,b)=> a.data.localeCompare(b.data)); closeModal(); toast('Salvo'); render();
   };
   const del = q('dDel');
-  if(del) del.onclick = async ()=>{ if(!confirm('Excluir esta data?')) return;
+  if(del) del.onclick = async ()=>{ if(!confirm('Excluir?')) return;
     const { error } = await sb.from('creator_calendario').delete().eq('id', d.id); if(error){ erroBanco(error, MIGRACAO_CREATORS); return; }
     State.calendario = State.calendario.filter(x=>x.id!==d.id); closeModal(); render(); };
+}
+
+/* ---------- Relatório de acompanhamento (PDF) ----------
+   Números da semana de cada creator (o que a equipe marcou), status automático que a equipe pode trocar,
+   leitura rápida e análise (tabela creator_relatorio: só a equipe vê). Abre pronto pra imprimir / salvar em PDF. */
+function semanaNaData(c, iso){
+  const et = etapaInfo(c.etapa); if(!et.semanas || !c.etapa_inicio) return 1;
+  const n = Math.floor((new Date(iso+'T12:00:00') - new Date(c.etapa_inicio+'T12:00:00')) / (7*86400000)) + 1;
+  return Math.max(1, Math.min(et.semanas, n));
+}
+function linhaRelatorio(c, iso){
+  const sem = semanaNaData(c, iso), feito = (State.semanas.find(x=> x.creator_id===c.id && x.etapa===c.etapa && x.semana===sem)||{}).feito || {};
+  const kit = enviosDe(c, c.etapa).some(e=> e.status==='entregue');
+  const auto = statusAutomatico(c.etapa, feito, kit), salvo = State.relatorio.find(x=> x.creator_id===c.id && x.etapa===c.etapa && x.semana===sem) || {};
+  const links = State.entregas.filter(e=> e.creator_id===c.id && e.etapa===c.etapa && e.semana===sem && e.status!=='recusado');
+  return { c, sem, cont: contagemSemana(c.etapa, feito), kit, auto, status: salvo.status || auto, leitura: salvo.leitura || '', analise: salvo.analise || '', links };
+}
+function abrirRelatorio(){
+  const iso = State.relData || todayISO(); State.relData = iso;
+  const ativos = State.creators.filter(c=> ['etapa1','etapa2'].includes(c.etapa)).sort((a,b)=> a.nome.localeCompare(b.nome));
+  const linhas = ativos.map(c=> linhaRelatorio(c, iso));
+  const opt = (v, atual, auto)=> `<option value="${v}" ${v===atual?'selected':''}>${STATUS_REL[v].label}${v===auto?' (automático)':''}</option>`;
+  openModal(`<button class="modal-close" id="mClose">&times;</button><h3>Relatório de acompanhamento</h3>
+    <div style="font-size:12.5px; color:var(--muted); margin-bottom:12px;">Os números vêm das entregas marcadas na semana de cada creator. Ajuste o status se precisar e escreva a leitura rápida e a análise: tudo fica salvo e <strong>só a equipe vê</strong>.</div>
+    <div class="row" style="gap:10px; align-items:flex-end; margin-bottom:12px;"><div class="field" style="margin:0;"><label>Semana de referência (data)</label><input type="date" id="rData" value="${iso}"></div>
+      <span style="font-size:12px; color:var(--muted); padding-bottom:10px;">${ativos.length} creator(s) nas etapas 01 e 02</span></div>
+    ${!linhas.length ? '<div class="empty-state">Nenhum creator nas etapas 01 ou 02.</div>' : `<div style="max-height:56vh; overflow:auto; border:1px solid var(--line); border-radius:14px;">
+      ${linhas.map((l,i)=>`<div style="padding:12px 14px; border-bottom:1px solid #f3eee8;" data-rel="${l.c.id}">
+        <div class="row" style="justify-content:space-between; gap:8px; flex-wrap:wrap;"><div><strong>${escHtml(l.c.nome)}</strong> <span style="font-size:11.5px; color:var(--muted);">${escHtml(etapaInfo(l.c.etapa).curto)} · semana ${l.sem} · vídeo ${l.kit?`${l.cont.v}/${l.cont.vm}`:'-'} · stories ${l.kit?`${l.cont.s}/${l.cont.sm}`:'-'}${l.kit?'':' · kit não recebido'}</span></div>
+          <select data-r-status style="width:auto; padding:6px 10px;">${Object.keys(STATUS_REL).map(v=> opt(v, l.status, l.auto)).join('')}</select></div>
+        <div class="grid-2" style="gap:8px; margin-top:8px;"><input data-r-leitura value="${escHtml(l.leitura)}" placeholder="Leitura rápida (ex.: vídeo do TikTok pendente)">
+          <textarea data-r-analise style="min-height:44px;" placeholder="Análise detalhada: qualidade, aderência ao briefing, próximos passos...">${escHtml(l.analise)}</textarea></div></div>`).join('')}</div>`}
+    <div class="row" style="justify-content:flex-end; gap:8px; margin-top:14px;"><button class="btn btn-ghost" id="rSalvar">Salvar anotações</button><button class="btn btn-primary" id="rPdf">${ci('guia')} Gerar PDF</button></div>`, {largo:true});
+  q('mClose').onclick = closeModal;
+  q('rData').onchange = async ()=>{ await salvarRelatorio(linhas, true); State.relData = q('rData').value || todayISO(); abrirRelatorio(); };
+  q('rSalvar').onclick = async ()=>{ if(await salvarRelatorio(linhas)) toast('Anotações salvas'); };
+  q('rPdf').onclick = async ()=>{
+    const w = window.open('', '_blank');      // abre já no clique (depois de um await o navegador bloquearia o pop-up)
+    if(!w){ toast('Libere as janelas pop-up pra gerar o PDF'); return; }
+    w.document.write('<p style="font-family:sans-serif; padding:30px;">Gerando o relatório...</p>');
+    if(!(await salvarRelatorio(linhas, true))){ w.close(); return; }
+    gerarRelatorioPdf(linhas.map(l=> linhaRelatorio(l.c, iso)), iso, w);
+  };
+}
+async function salvarRelatorio(linhas, silencioso){
+  const rows = linhas.map(l=>{ const el = document.querySelector(`[data-rel="${l.c.id}"]`); if(!el) return null;
+    const st = el.querySelector('[data-r-status]').value;
+    return { creator_id:l.c.id, etapa:l.c.etapa, semana:l.sem, status: st===l.auto ? '' : st, leitura:el.querySelector('[data-r-leitura]').value.trim(),
+      analise:el.querySelector('[data-r-analise]').value.trim(), updated_at:new Date().toISOString() }; }).filter(Boolean);
+  if(!rows.length) return true;
+  const { data, error } = await sb.from('creator_relatorio').upsert(rows, { onConflict:'creator_id,etapa,semana' }).select();
+  if(error){ erroBanco(error, 'migrations/2026-11-30_creators_10_pauta_relatorio.sql'); return false; }
+  (data||[]).forEach(d=>{ State.relatorio = State.relatorio.filter(x=> !(x.creator_id===d.creator_id && x.etapa===d.etapa && x.semana===d.semana)).concat(d); });
+  return true;
+}
+// A logo vai embutida (data URI) pra aparecer na janela de impressão sem depender de carregar arquivo
+let _logoRelatorio = null;
+async function logoRelatorio(){
+  if(_logoRelatorio) return _logoRelatorio;
+  try{ const b = await (await fetch('assets/creators/logo-fourlab.webp')).blob();
+    _logoRelatorio = await new Promise(ok=>{ const r = new FileReader(); r.onload = ()=> ok(r.result); r.readAsDataURL(b); }); }
+  catch(e){ _logoRelatorio = new URL('assets/creators/logo-fourlab.webp', location.href).href; }
+  return _logoRelatorio;
+}
+async function gerarRelatorioPdf(linhas, iso, w){
+  const logo = await logoRelatorio();
+  const cont = (st)=> linhas.filter(l=> l.status===st).length;
+  const badge = (st)=>{ const x = STATUS_REL[st]; return `<span class="badge" style="color:${x.cor}; background:${x.fundo};">${x.label.toUpperCase()}</span>`; };
+  const fr = (l, a, b)=> l.status==='iniciar' && !l.kit ? '-' : `${a}/${b}`;
+  const topo = (titulo)=> `<div class="topo"><span>${titulo}</span><img src="${logo}" alt="FourLab Nutrition"></div>`;
+  const rodape = (n)=> `<div class="rodape"><span>Programa FourLab Creators · Monitoramento de entregas, qualidade e aderência ao briefing</span><span>Página ${n}</span></div>`;
+  const leituraAuto = (l)=> l.leitura || ({completa:'Entregas mínimas da semana cumpridas.', parcial:'Entregas incompletas na semana.', pendente:'Nenhuma publicação identificada na semana.', iniciar:'Kit ainda não recebido; início das postagens após o recebimento.', compensacao:'Em compensação de entregas.'})[l.status];
+  const detalhes = linhas.map(l=> `<div class="card"><div class="card-h"><strong>${escHtml(l.c.nome)}</strong>${badge(l.status)}</div>
+      <div class="metas"><span>VÍDEO ${fr(l, l.cont.v, l.cont.vm)}</span><span>STORIES ${fr(l, l.cont.s, l.cont.sm)}</span><span class="et">${escHtml(etapaInfo(l.c.etapa).curto)} · semana ${l.sem}</span></div>
+      <p>${escHtml(l.analise || leituraAuto(l))}</p>
+      ${l.links.length ? `<div class="refs">Referências: ${l.links.map((e,i)=>`<a href="${escHtml(e.link)}">ver publicação${l.links.length>1?' '+(i+1):''}</a>`).join(' · ')}</div>` : ''}</div>`);
+  const porPagina = 5, paginasDet = [];
+  for(let i = 0; i < detalhes.length; i += porPagina) paginasDet.push(detalhes.slice(i, i+porPagina));
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatório de acompanhamento · Creators · ${fmtDateBR(iso)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Maven+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    @page{ size:A4; margin:0; } *{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    body{ margin:0; font-family:'Maven Pro', Arial, sans-serif; color:#1a1315; background:#e9e4e0; }
+    .pg{ width:210mm; height:297mm; margin:0 auto 10mm; background:#fff; position:relative; padding:0 16mm; overflow:hidden; page-break-after:always; }
+    .topo{ height:20mm; margin:0 -16mm 9mm; padding:0 16mm 0 20mm; background:#0e0a0c; color:#fff; display:flex; align-items:center; justify-content:space-between; position:relative;
+      font-weight:800; font-size:9pt; letter-spacing:1.2px; text-transform:uppercase; }
+    .topo::before{ content:''; position:absolute; left:0; top:0; bottom:0; width:4mm; background:linear-gradient(#ffa53d,#ff3b6b); }
+    .topo img{ height:9mm; }
+    .kicker{ color:#e3055f; font-weight:800; font-size:8.5pt; letter-spacing:0.4px; }
+    h1{ font-weight:900; font-size:24pt; margin:2mm 0 1.5mm; letter-spacing:-0.4px; } h2{ font-weight:900; font-size:15pt; margin:8mm 0 3mm; }
+    .sub{ color:#6d6064; font-size:10pt; margin:0 0 6mm; max-width:150mm; }
+    .kpis{ display:grid; grid-template-columns:repeat(5,1fr); gap:3mm; }
+    .kpi{ border-radius:3mm; padding:3.5mm 2mm; text-align:center; } .kpi b{ display:block; font-size:20pt; font-weight:900; line-height:1; } .kpi span{ font-size:7.5pt; color:#5a4e52; }
+    .leg{ display:grid; grid-template-columns:1fr 1fr 1fr 1fr 1.8fr; margin-top:5mm; border-radius:2mm; overflow:hidden; font-size:7pt; font-weight:800; text-align:center; color:#fff; }
+    .leg span{ padding:2mm 1mm; }
+    table{ width:100%; border-collapse:collapse; font-size:8.5pt; } th{ background:#0e0a0c; color:#fff; text-align:left; padding:2.6mm 3mm; font-size:7.5pt; letter-spacing:0.6px; }
+    td{ padding:2.4mm 3mm; border-bottom:0.3mm solid #f1d6de; vertical-align:middle; } tr:nth-child(even) td{ background:#fff6f8; }
+    .badge{ display:inline-block; font-weight:800; font-size:7pt; border-radius:1.5mm; padding:1mm 2mm; letter-spacing:0.4px; }
+    td .badge{ background:none !important; padding:0; }
+    .atual{ color:#8c7f83; font-size:8pt; margin-top:4mm; }
+    .rodape{ position:absolute; left:16mm; right:16mm; bottom:8mm; border-top:0.3mm solid #f1d6de; padding-top:2.5mm; display:flex; justify-content:space-between; font-size:7.5pt; color:#8c7f83; }
+    .card{ border:0.3mm solid #f1d6de; border-left:1.2mm solid #ff3b6b; border-radius:2.5mm; padding:3.5mm 4.5mm; margin-bottom:3.5mm; page-break-inside:avoid; }
+    .card-h{ display:flex; justify-content:space-between; align-items:center; font-size:11pt; }
+    .metas{ display:flex; gap:2mm; margin:2.5mm 0; } .metas span{ background:#f5f0ee; border-radius:1.5mm; padding:1mm 2.5mm; font-size:7.5pt; font-weight:800; } .metas .et{ background:none; color:#8c7f83; font-weight:600; }
+    .card p{ margin:0; font-size:9pt; line-height:1.5; color:#3a2f33; } .refs{ font-size:8pt; margin-top:2mm; } .refs a{ color:#e3055f; font-weight:700; }
+    @media print{ body{ background:#fff; } .pg{ margin:0; } }
+  </style></head><body>
+  <section class="pg">${topo('Relatório de acompanhamento')}
+    <div class="kicker">FourLab Nutrition · Programa Creators</div>
+    <h1>Acompanhamento dos creators</h1>
+    <p class="sub">Visão consolidada das entregas, da qualidade dos conteúdos e dos pontos que precisam de acompanhamento. Semana de referência: ${fmtDateBR(iso)}.</p>
+    <div class="kpis">
+      <div class="kpi" style="background:#fde6ea;"><b>${linhas.length}</b><span>creators analisados</span></div>
+      <div class="kpi" style="background:#e3f6ec;"><b>${cont('completa')}</b><span>entregas completas</span></div>
+      <div class="kpi" style="background:#fff3dc;"><b>${cont('parcial')}</b><span>entregas parciais</span></div>
+      <div class="kpi" style="background:#fde6ea;"><b>${cont('pendente')}</b><span>pendentes</span></div>
+      <div class="kpi" style="background:#efe9fb;"><b>${cont('iniciar') + cont('compensacao')}</b><span>a iniciar / compensar</span></div></div>
+    <div class="leg"><span style="background:#0e0a0c;">LEGENDA</span><span style="background:#1f9d63;">COMPLETA</span><span style="background:#d98a0b;">PARCIAL</span><span style="background:#e0475f;">PENDENTE</span><span style="background:#7b5cc4;">A INICIAR / COMPENSAÇÃO</span></div>
+    <h2>Visão rápida por creator</h2>
+    <table><thead><tr><th>CREATOR</th><th>ETAPA</th><th>VÍDEO</th><th>STORIES</th><th>STATUS</th><th>LEITURA RÁPIDA</th></tr></thead><tbody>
+      ${linhas.map(l=>`<tr><td>${escHtml(l.c.nome)}</td><td>${escHtml(etapaInfo(l.c.etapa).curto)}</td><td>${fr(l, l.cont.v, l.cont.vm)}</td><td>${fr(l, l.cont.s, l.cont.sm)}</td><td>${badge(l.status)}</td><td>${escHtml(leituraAuto(l))}</td></tr>`).join('')}</tbody></table>
+    <div class="atual">Atualizado em ${new Date().toLocaleDateString('pt-BR')}</div>
+    ${rodape(1)}</section>
+  ${paginasDet.map((cards, i)=>`<section class="pg">${topo('Relatório de acompanhamento')}
+    <div class="kicker">Análise detalhada</div><h1 style="font-size:20pt;">${i===0 ? 'Entregas e qualidade do conteúdo' : 'Entregas e próximos passos'}</h1>
+    <p class="sub">Observações individuais para orientar cobranças, feedbacks e próximos alinhamentos.</p>
+    ${cards.join('')}${rodape(i+2)}</section>`).join('')}
+  <script>window.onload=()=>setTimeout(()=>window.print(),600)<\/script></body></html>`);
+  w.document.close();
 }
 
 /* ---------- Mensagens padrão (modelos) ---------- */
@@ -809,6 +994,10 @@ function render(){
   document.querySelectorAll('[data-novo-envio]').forEach(b=> b.onclick = ()=> editarEnvio(creatorById(b.dataset.novoEnvio), null));
   document.querySelectorAll('[data-edit-envio]').forEach(b=> b.onclick = ()=>{ const e = State.envios.find(x=>x.id===b.dataset.editEnvio); editarEnvio(creatorById(e.creator_id), e); });
   const nd = q('btnNovaData'); if(nd) nd.onclick = ()=> editarData(null);
+  const ip = q('btnImportarPauta'); if(ip) ip.onclick = ()=> importarPauta(State.calYm);
+  const ep = q('btnEditarPautaMes'); if(ep) ep.onclick = ()=> editarPautaMes(State.calYm);
+  const nt = q('btnNovoTema'); if(nt) nt.onclick = ()=> editarData(null, State.calYm + '-01', 'tema');
+  q('btnRelatorio').onclick = (e)=>{ e.preventDefault(); abrirRelatorio(); };
   document.querySelectorAll('[data-cal]').forEach(b=> b.onclick = ()=> editarData(State.calendario.find(d=>d.id===b.dataset.cal)));
   document.querySelectorAll('[data-cal-nav]').forEach(b=> b.onclick = ()=>{ State.calYm = addMonths(State.calYm, Number(b.dataset.calNav)); render(); });
   document.querySelectorAll('[data-cal-ev]').forEach(b=> b.onclick = (e)=>{ e.stopPropagation(); editarData(State.calendario.find(d=>d.id===b.dataset.calEv)); });

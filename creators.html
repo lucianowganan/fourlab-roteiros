@@ -106,6 +106,24 @@
   .manual ul{ margin:0; padding-left:20px; } .manual li{ margin:5px 0; font-size:14.5px; }
   .manual .destaque{ margin-top:14px; border:1px solid rgba(255,106,77,0.35); background:rgba(255,106,77,0.08); color:#ffc0a8; border-radius:14px; padding:11px 14px; font-size:13.5px; font-weight:600; }
   .vazio{ color:var(--c-muted); font-size:14px; padding:6px 0; }
+  .pauta-obj{ display:flex; gap:14px; align-items:flex-start; padding:14px 16px; border-radius:16px; background:rgba(255,59,107,0.08); border:1px solid rgba(255,59,107,0.28); margin:14px 0; }
+  .pauta-obj b{ font-family:var(--c-font-title); font-weight:900; text-transform:uppercase; font-size:12px; color:var(--c-pink); letter-spacing:0.5px; flex:none; padding-top:2px; }
+  .mapa{ width:100%; border-collapse:separate; border-spacing:0; font-size:13.5px; margin-top:8px; }
+  .mapa th{ text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--c-muted); padding:8px 10px; border-bottom:1px solid var(--c-line); }
+  .mapa td{ padding:10px; border-bottom:1px solid rgba(255,255,255,0.06); }
+  .mapa tr.agora td{ background:rgba(255,106,77,0.1); }
+  .mapa tr.agora td:first-child{ box-shadow:inset 3px 0 0 var(--c-orange); }
+  .semana-p{ border:1px solid var(--c-line); border-radius:16px; background:rgba(0,0,0,0.3); margin-top:10px; overflow:hidden; }
+  .semana-p summary{ list-style:none; cursor:pointer; display:flex; align-items:center; gap:12px; padding:14px 16px; }
+  .semana-p summary::-webkit-details-marker{ display:none; }
+  .semana-p summary .n{ font-family:var(--c-font-title); font-weight:900; font-size:12px; background:var(--c-grad); color:#fff; border-radius:9px; padding:4px 9px; flex:none; }
+  .semana-p summary .t{ font-weight:800; flex:1; }
+  .semana-p summary .p{ font-size:12px; color:var(--c-muted); }
+  .semana-p[open] summary{ border-bottom:1px solid var(--c-line); }
+  .semana-p .corpo-p{ padding:14px 16px; display:grid; grid-template-columns:1fr 1fr; gap:18px; font-size:13.5px; }
+  .semana-p ul{ margin:6px 0 0; padding-left:18px; } .semana-p li{ margin:4px 0; }
+  .story-l{ display:flex; gap:10px; margin:6px 0; } .story-l b{ color:var(--c-orange); font-size:12px; flex:none; width:56px; }
+  @media (max-width:700px){ .semana-p .corpo-p{ grid-template-columns:1fr; } .mapa .col-prod{ display:none; } }
   .acoes{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
   .ent{ display:flex; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid rgba(255,255,255,0.07); }
   .ent:last-child{ border-bottom:none; }
@@ -175,7 +193,7 @@
    O creator só lê os PRÓPRIOS dados: o banco filtra (policies "creator ve os proprios ..."). */
 const $ = (id)=> document.getElementById(id);
 function toastC(msg){ const t = $('toastC'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastC._h); toastC._h = setTimeout(()=> t.classList.remove('show'), 2600); }
-const P = { creator:null, envios:[], semanas:[], entregas:[], calendario:[], sugestoes:[], aba:'inicio', calYm: todayISO().slice(0,7), diaSel: todayISO(), filtroSug:'' };
+const P = { creator:null, envios:[], semanas:[], entregas:[], calendario:[], pautas:[], sugestoes:[], aba:'inicio', calYm: todayISO().slice(0,7), diaSel: todayISO(), filtroSug:'' };
 
 /* ---------- Login ---------- */
 function telaLogin(){
@@ -209,14 +227,16 @@ async function carregar(user){
   const { data: c, error } = await sb.from('creators').select('*').eq('auth_user_id', user.id).maybeSingle();
   if(error || !c) return false;
   P.creator = c;
-  const [env, sem, cal, sug, ent] = await Promise.all([
+  const [env, sem, cal, sug, ent, pau] = await Promise.all([
     sb.from('creator_envios').select('*').eq('creator_id', c.id).order('created_at', {ascending:false}),
     sb.from('creator_semanas').select('*').eq('creator_id', c.id),
     sb.from('creator_calendario').select('*').order('data'),
     // o banco só devolve as publicadas pra "Todos" ou "Só creators" (migração parte 8)
     sb.from('sugestoes_conteudo').select('*').eq('publicada', true).order('fixada', {ascending:false}).order('created_at', {ascending:false}),
     sb.from('creator_entregas').select('*').eq('creator_id', c.id).order('created_at', {ascending:false}),
+    sb.from('creator_pauta_mes').select('*'),
   ]);
+  P.pautas = pau.error ? [] : (pau.data || []);
   P.entregas = ent.error ? [] : (ent.data || []);
   P.envios = env.data || []; P.semanas = sem.data || []; P.calendario = cal.data || []; P.sugestoes = sug.error ? [] : (sug.data || []);
   return true;
@@ -295,6 +315,7 @@ function abaInicio(){
         <div class="desc" style="margin-top:10px;">Use <strong style="color:var(--c-text);">#creatorFourLab</strong> e <strong style="color:var(--c-text);">#FourLabNutri</strong> e identifique a parceria.</div></section>
       <section class="glass card-c c5"><div class="sec-h"><div><h2>Seu kit</h2><div class="desc">${escHtml(et.kit||'')}</div></div><span style="color:var(--c-orange);">${ci('caixa', 26)}</span></div>
         ${ultimoEnvio ? envioHtml(ultimoEnvio) : '<div class="vazio">Estamos separando seu kit. Assim que sair, o código de rastreio aparece aqui.</div>'}</section>` : ''}
+    ${temaSemanaHtml()}
     ${proximasDatasHtml(3)}
   </div>`;
 }
@@ -314,7 +335,7 @@ function envioHtml(e){
 }
 function proximasDatasHtml(n, cls){
   const hoje = todayISO();
-  const lista = P.calendario.filter(d=> (d.data_fim||d.data) >= hoje).slice(0, n);
+  const lista = P.calendario.filter(d=> d.tipo !== 'tema' && (d.data_fim||d.data) >= hoje).slice(0, n);
   return `<section class="glass card-c ${cls||''}"><div class="sec-h"><div><h2>Próximas datas de conteúdo</h2><div class="desc">Use como guia pra planejar seus posts</div></div><a class="btn-c sm ghost" href="#calendario">Ver calendário</a></div>
     <div class="lista-c">${lista.length ? lista.map(dataHtml).join('') : '<div class="vazio">Nenhuma data cadastrada por enquanto.</div>'}</div></section>`;
 }
@@ -430,6 +451,34 @@ function abaCupons(){
     <section class="glass card-c"><div class="desc" style="margin:0;">${ci('alerta')} Não publique preços, descontos, condições ou comissões sem confirmar com o time FourLab.</div></section>
   </div>`;
 }
+function pautaDoMes(ym){ return P.pautas.find(x=> x.ym===ym) || null; }
+function corpoTemaHtml(t){
+  return `<div class="corpo-p"><div><div class="sec-mini" style="margin:0 0 4px;">Possíveis caminhos</div><ul>${linhasDe(t.caminhos).map(l=>`<li>${escHtml(l)}</li>`).join('')}</ul></div>
+    <div><div class="sec-mini" style="margin:0 0 4px;">Stories · sugestões de direção</div>${linhasDe(t.stories).map((l,i)=>`<div class="story-l"><b>Story ${i+1}</b><span>${escHtml(l)}</span></div>`).join('')}</div></div>`;
+}
+function temaSemanaHtml(){
+  const t = temaDoDia(P.calendario, todayISO()); if(!t) return '';
+  return `<section class="glass card-c"><div class="sec-h"><div><h2>Tema desta semana</h2><div class="desc">${escHtml(periodoCurto(t))} · sugestão, não roteiro obrigatório</div></div><a class="btn-c sm ghost" href="#calendario">Pauta do mês</a></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;"><span style="font-family:var(--c-font-title); font-weight:900; text-transform:uppercase; font-size:20px;" class="grad-text">${escHtml(t.titulo)}</span>
+      ${t.produto ? `<span class="tag hot">${ci('caixa', 12)} ${escHtml(t.produto)}</span>` : ''}</div>
+    <div class="semana-p" style="border:none; background:none;">${corpoTemaHtml(t)}</div></section>`;
+}
+function pautaHtml(ym){
+  const pm = pautaDoMes(ym), temas = temasDoMes(P.calendario, ym), hoje = todayISO();
+  if(!pm && !temas.length) return '';
+  return `<section class="glass card-c">
+    <div class="sec-h"><div><h2>${escHtml(pm && pm.titulo || 'Pauta do mês · ' + fmtMonthLabel(ym))}</h2><div class="desc">Um norte criativo pra manter a presença da marca sem limitar a sua linguagem e a sua rotina.</div></div>
+      ${pm && pm.pdf_url ? `<a class="btn-c sm ghost" href="${escHtml(pm.pdf_url)}" target="_blank" rel="noopener">${ci('guia')} Baixar PDF</a>` : ''}</div>
+    ${pm && pm.objetivo ? `<div class="pauta-obj"><b>Objetivo</b><span>${escHtml(pm.objetivo)}</span></div>` : ''}
+    ${pm && pm.frequencia ? `<div class="desc" style="color:var(--c-text);"><b>Frequência:</b> ${escHtml(pm.frequencia)}</div>` : ''}
+    <div class="desc" style="margin-top:8px;"><b style="color:var(--c-text);">A pauta é aberta:</b> os temas são sugestões, não roteiros obrigatórios. Escolha o melhor ângulo pra sua audiência, seu esporte e sua rotina.</div>
+    ${temas.length ? `<div class="sec-mini">Mapa do mês</div>
+      <table class="mapa"><thead><tr><th>Semana</th><th>Período</th><th>Tema central</th><th class="col-prod">Produto sugerido</th></tr></thead><tbody>
+      ${temas.map((t,i)=>`<tr class="${t.data<=hoje && (t.data_fim||t.data)>=hoje?'agora':''}"><td>${String(i+1).padStart(2,'0')}</td><td>${escHtml(periodoCurto(t))}</td><td><b>${escHtml(t.titulo)}</b></td><td class="col-prod">${escHtml(t.produto)}</td></tr>`).join('')}</tbody></table>
+      ${temas.map((t,i)=>`<details class="semana-p" ${t.data<=hoje && (t.data_fim||t.data)>=hoje?'open':''}><summary><span class="n">SEMANA ${String(i+1).padStart(2,'0')}</span><span class="t">${escHtml(t.titulo)}</span><span class="p">${escHtml(periodoCurto(t))}${t.produto?' · '+escHtml(t.produto):''}</span></summary>${corpoTemaHtml(t)}</details>`).join('')}` : ''}
+    ${pm && pm.orientacoes ? `<div class="sec-mini">Orientações gerais</div><ul style="margin:0; padding-left:18px; font-size:13.5px;">${linhasDe(pm.orientacoes).map(l=>`<li style="margin:4px 0;">${escHtml(l)}</li>`).join('')}</ul>` : ''}
+  </section>`;
+}
 function eventosCalendario(){
   const c = P.creator, ev = P.calendario.slice(), et = etapaInfo(c.etapa), pr = progressoEtapa(c);
   // datas pessoais: início e fim da etapa atual
@@ -440,8 +489,10 @@ function abaCalendario(){
   const ev = eventosCalendario(), doDia = eventosDoDia(ev, P.diaSel);
   return `<div class="p-grid">
     <section class="glass card-c">${calendarioMesHtml(ev, P.calYm, { max:2, comEtapa:true })}</section>
+    ${pautaHtml(P.calYm)}
     <section class="glass card-c c6"><div class="sec-h"><div><h2>${escHtml(fmtDateBR(P.diaSel))}</h2><div class="desc">Clique num dia do calendário pra ver o que tem nele</div></div></div>
-      <div class="lista-c">${doDia.length ? doDia.map(dataHtml).join('') : '<div class="vazio">Nada marcado neste dia.</div>'}</div></section>
+      ${temaDoDia(P.calendario, P.diaSel) ? `<div class="pauta-obj" style="margin:0 0 6px;"><b>Tema</b><span>${escHtml(temaDoDia(P.calendario, P.diaSel).titulo)}</span></div>` : ''}
+      <div class="lista-c">${doDia.filter(d=> d.tipo!=='tema').length ? doDia.filter(d=> d.tipo!=='tema').map(dataHtml).join('') : '<div class="vazio">Nada marcado neste dia.</div>'}</div></section>
     ${proximasDatasHtml(5, 'c6')}
   </div>`;
 }
