@@ -205,8 +205,11 @@ function telaLogin(){
     <div class="fld"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password"></div>
     <button class="btn-c" type="submit" id="btnEntrar" style="width:100%; margin-top:6px;">Entrar</button>
     <div class="login-erro" id="loginErro"></div>
+    <div class="rodape" style="margin-top:14px;"><a href="#" id="linkEsqueci">Esqueci minha senha</a></div>
     <div class="rodape">Ainda não é creator? <a href="lpcreators">Conheça o programa</a></div>
   </form></div>`;
+  ligarOlhoSenha($('lSenha'), true);
+  $('linkEsqueci').onclick = (e)=>{ e.preventDefault(); abrirEsqueciSenha(true, $('lUser').value.trim()); };
   $('formLogin').onsubmit = async (ev)=>{
     ev.preventDefault();
     const raw = $('lUser').value.trim(), senha = $('lSenha').value, erro = $('loginErro');

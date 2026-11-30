@@ -39,6 +39,7 @@
     <div class="field"><label>Senha</label><input id="loginPassword" type="password" autocomplete="current-password"></div>
     <button class="btn btn-primary" id="btnLogin" style="width:100%; margin-top:6px;">Entrar</button>
     <div id="loginError"></div>
+    <div style="text-align:center; margin-top:14px;"><a href="#" id="linkEsqueci" style="font-size:13px; color:var(--orange); font-weight:700;">Esqueci minha senha</a></div>
   </div>
 </div>
 
@@ -82,6 +83,8 @@ async function tryLogin(){
 
 document.getElementById('btnLogin').onclick = tryLogin;
 document.getElementById('loginPassword').addEventListener('keydown', e=>{ if(e.key==='Enter') tryLogin(); });
+ligarOlhoSenha(document.getElementById('loginPassword'));
+document.getElementById('linkEsqueci').onclick = (e)=>{ e.preventDefault(); abrirEsqueciSenha(false, document.getElementById('loginEmail').value.trim()); };
 </script>
 </body>
 </html>

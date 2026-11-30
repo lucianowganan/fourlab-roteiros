@@ -1396,3 +1396,61 @@ async function carregarProdutosVendidos(cupom, ym, containerId, opts){
       ${(data.pedidos||[]).length ? `<details style="margin-top:12px;"><summary style="cursor:pointer; font-size:12.5px; font-weight:700;">Ver por pedido</summary>${data.pedidos.map(p=>`<div style="font-size:12.5px; padding:6px 0; border-bottom:1px solid #f3eee8;"><strong>#${escHtml(p.numero)}</strong> · ${fmtDateBR(p.data)} — ${p.itens.map(i=>`${escHtml(i.nome)} ×${i.quantidade}`).join(', ')}</div>`).join('')}</details>` : ''}</div>`;
   }catch(err){ el.innerHTML = `<div class="panel"><div style="color:#b5680a; font-size:12.5px;">Não consegui buscar os produtos dos pedidos: ${escHtml(err.message||err)}${/não respondeu|Failed to send/i.test(err.message||'') ? '' : ' (publique de novo a função yampi-compras-atleta)'}</div></div>`; }
 }
+
+/* ---------- Login: ver senha (olhinho) e "Esqueci minha senha" sem e-mail ----------
+   Usado em login.html (painel) e creators.html (portal dos creators). escuro=true pro visual dos creators. */
+const OLHO_ABERTO = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const OLHO_FECHADO = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-3.2 4.1M6.6 6.6A17.6 17.6 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
+function ligarOlhoSenha(input, escuro){
+  if(!input || input.dataset.olho) return; input.dataset.olho = '1';
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:relative;';
+  input.parentNode.insertBefore(caixa, input); caixa.appendChild(input); input.style.paddingRight = '46px';
+  const b = document.createElement('button'); b.type = 'button'; b.innerHTML = OLHO_ABERTO; b.title = 'Mostrar senha'; b.setAttribute('aria-label', 'Mostrar senha');
+  b.style.cssText = `position:absolute; right:6px; top:50%; transform:translateY(-50%); width:36px; height:36px; border:none; background:none; cursor:pointer; display:flex; align-items:center; justify-content:center; border-radius:10px; color:${escuro ? 'rgba(255,255,255,0.65)' : '#8a7c72'};`;
+  b.onclick = ()=>{ const ver = input.type === 'password'; input.type = ver ? 'text' : 'password'; b.innerHTML = ver ? OLHO_FECHADO : OLHO_ABERTO;
+    b.title = ver ? 'Esconder senha' : 'Mostrar senha'; b.setAttribute('aria-label', b.title); input.focus(); };
+  caixa.appendChild(b);
+}
+function abrirEsqueciSenha(escuro, usuarioInicial){
+  const cor = escuro ? { fundo:'#171015', texto:'#f7f2f4', sub:'rgba(247,242,244,0.62)', campo:'rgba(0,0,0,0.35)', linha:'rgba(255,255,255,0.14)', botao:'linear-gradient(100deg,#ffa53d,#ff6a4d 50%,#ff3b6b)' }
+                     : { fundo:'#fff', texto:'#1a1315', sub:'#8a7c72', campo:'#f7f5f2', linha:'#ebe4dc', botao:'#e96709' };
+  const campo = (id, label, attrs)=> `<label style="display:block; font-size:12.5px; font-weight:700; color:${cor.sub}; margin:12px 0 6px;">${label}</label>
+    <input id="${id}" ${attrs||''} style="width:100%; box-sizing:border-box; font:inherit; font-size:15px; padding:12px 14px; border-radius:12px; border:1px solid ${cor.linha}; background:${cor.campo}; color:${cor.texto}; outline:none;">`;
+  const fundo = document.createElement('div');
+  fundo.style.cssText = 'position:fixed; inset:0; z-index:1000; background:rgba(10,6,8,0.6); display:flex; align-items:center; justify-content:center; padding:16px;';
+  fundo.innerHTML = `<form id="esqForm" style="width:min(420px,100%); background:${cor.fundo}; color:${cor.texto}; border:1px solid ${cor.linha}; border-radius:22px; padding:26px 24px; box-shadow:0 24px 70px rgba(0,0,0,0.45); font-family:inherit; position:relative;">
+    <button type="button" id="esqFechar" aria-label="Fechar" style="position:absolute; right:14px; top:14px; width:34px; height:34px; border-radius:10px; border:1px solid ${cor.linha}; background:none; color:${cor.texto}; font-size:18px; cursor:pointer;">&times;</button>
+    <h3 style="margin:0 0 6px; font-size:20px; padding-right:40px;">Esqueci minha senha</h3>
+    <div style="font-size:13.5px; color:${cor.sub};">Confirme seus dados de cadastro e escolha uma senha nova.</div>
+    ${campo('esqUser','Usuário','autocomplete="username" autocapitalize="off"')}
+    ${campo('esqCpf','CPF','inputmode="numeric" maxlength="14" placeholder="000.000.000-00"')}
+    ${campo('esqWhats','4 últimos dígitos do seu WhatsApp','inputmode="numeric" maxlength="4" placeholder="0000"')}
+    ${campo('esqNova','Nova senha','type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"')}
+    ${campo('esqNova2','Repita a nova senha','type="password" autocomplete="new-password"')}
+    <div id="esqMsg" style="font-size:13.5px; margin-top:12px;"></div>
+    <button type="submit" id="esqOk" style="width:100%; margin-top:14px; border:none; border-radius:14px; padding:14px; font:inherit; font-weight:800; font-size:15px; color:#fff; cursor:pointer; background:${cor.botao};">Trocar senha</button>
+  </form>`;
+  document.body.appendChild(fundo);
+  const $e = (id)=> fundo.querySelector('#'+id);
+  if(usuarioInicial) $e('esqUser').value = usuarioInicial.replace(/@.*$/, '');
+  ligarOlhoSenha($e('esqNova'), escuro); ligarOlhoSenha($e('esqNova2'), escuro);
+  $e('esqCpf').oninput = (ev)=>{ ev.target.value = fmtCPF(ev.target.value); };
+  const fechar = ()=> fundo.remove();
+  $e('esqFechar').onclick = fechar; fundo.onclick = (ev)=>{ if(ev.target === fundo) fechar(); };
+  const msg = (t, ok)=>{ $e('esqMsg').innerHTML = `<div style="border-radius:12px; padding:10px 12px; ${ok ? 'background:rgba(31,157,99,0.14); color:#1f9d63;' : 'background:rgba(224,71,95,0.12); color:#e0475f;'}">${t}</div>`; };
+  $e('esqForm').onsubmit = async (ev)=>{
+    ev.preventDefault();
+    const usuario = $e('esqUser').value.trim(), cpf = soDigitos($e('esqCpf').value), whats4 = soDigitos($e('esqWhats').value), nova = $e('esqNova').value;
+    if(!usuario || cpf.length !== 11 || whats4.length !== 4) return msg('Preencha usuário, CPF e os 4 últimos dígitos do WhatsApp.');
+    if(nova.length < 6) return msg('A nova senha precisa ter pelo menos 6 caracteres.');
+    if(nova !== $e('esqNova2').value) return msg('As duas senhas estão diferentes.');
+    const btn = $e('esqOk'); btn.disabled = true; btn.textContent = 'Trocando...';
+    try{
+      const { data, error } = await sb.functions.invoke('redefinir-senha', { body:{ usuario, cpf, whats4, nova } });
+      if(error) throw error;
+      if(data.error){ msg(escHtml(data.error)); btn.disabled = false; btn.textContent = 'Trocar senha'; return; }
+      msg('Senha trocada! Agora é só entrar com a senha nova.', true);
+      btn.textContent = 'Voltar pro login'; btn.disabled = false; btn.type = 'button'; btn.onclick = fechar;
+    }catch(err){ console.error(err); msg('Não foi possível trocar agora. Tente de novo ou fale com o time FourLab.'); btn.disabled = false; btn.textContent = 'Trocar senha'; }
+  };
+}
