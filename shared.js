@@ -1451,6 +1451,14 @@ function abrirEsqueciSenha(escuro, usuarioInicial){
       if(data.error){ msg(escHtml(data.error)); btn.disabled = false; btn.textContent = 'Trocar senha'; return; }
       msg('Senha trocada! Agora é só entrar com a senha nova.', true);
       btn.textContent = 'Voltar pro login'; btn.disabled = false; btn.type = 'button'; btn.onclick = fechar;
-    }catch(err){ console.error(err); msg('Não foi possível trocar agora. Tente de novo ou fale com o time FourLab.'); btn.disabled = false; btn.textContent = 'Trocar senha'; }
+    }catch(err){
+      console.error(err);
+      // Diz o motivo: função não publicada (sem resposta) ou recusada antes de rodar (Verify JWT ligado = 401)
+      const st = err && err.context && err.context.status;
+      msg(err && err.name === 'FunctionsFetchError' ? 'O serviço de troca de senha não respondeu (função "redefinir-senha" não publicada). Fale com o time FourLab.'
+        : st === 401 || st === 403 ? 'O serviço de troca de senha recusou o pedido (código ' + st + '). Avise o time FourLab: a função precisa estar com "Verify JWT" desligado.'
+        : 'Não foi possível trocar agora' + (st ? ' (código ' + st + ')' : '') + '. Tente de novo ou fale com o time FourLab.');
+      btn.disabled = false; btn.textContent = 'Trocar senha';
+    }
   };
 }
