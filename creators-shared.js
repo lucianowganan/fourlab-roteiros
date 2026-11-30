@@ -112,7 +112,7 @@ function linkEmail(email, assunto, texto){
    eventos: [{id, data, data_fim, titulo, tipo, cor?}] · ym = 'AAAA-MM'
    Devolve o HTML da grade; cada página estiliza as classes .cal-* do seu jeito.
    Botões: [data-cal-nav="-1|1"] troca o mês · [data-cal-dia="AAAA-MM-DD"] clicou no dia · [data-cal-ev="id"] clicou no evento. */
-const CAL_TIPOS = { campanha:{label:'Campanha', cor:'#ff6a4d'}, data:{label:'Data', cor:'#ffb13d'}, prova:{label:'Prova', cor:'#c13cff'}, etapa:{label:'Sua etapa', cor:'#3ddc84'} };
+const CAL_TIPOS = { campanha:{label:'Campanha', cor:'#ff6a4d'}, data:{label:'Data', cor:'#ffb13d'}, prova:{label:'Prova', cor:'#c13cff'}, etapa:{label:'Sua etapa', cor:'#3ddc84'}, tema:{label:'Tema da semana', cor:'#ff3b6b'} };
 const DIAS_SEMANA = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 function addDiasISO(iso, n){ const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); }
 function eventosDoDia(eventos, iso){ return eventos.filter(e=> e.data <= iso && (e.data_fim || e.data) >= iso); }
@@ -125,7 +125,7 @@ function calendarioMesHtml(eventos, ym, opts){
   for(let i = 0; i < 42; i++){
     const iso = addDiasISO(inicio, i);
     if(i === 35 && iso.slice(0,7) !== ym) break;          // 5 semanas bastam
-    const evs = eventosDoDia(eventos, iso);
+    const evs = eventosDoDia(eventos, iso).filter(e=> e.tipo !== 'tema');
     celulas += `<div class="cal-day ${iso.slice(0,7)!==ym?'out':''} ${iso===hoje?'hoje':''} ${evs.length?'tem':''}" data-cal-dia="${iso}">
       <span class="cal-n">${Number(iso.slice(8))}</span>
       ${evs.slice(0, opts.max || 3).map(e=>{ const t = CAL_TIPOS[e.tipo] || CAL_TIPOS.data;
@@ -138,7 +138,7 @@ function calendarioMesHtml(eventos, ym, opts){
       <div class="cal-mes">${escHtml(fmtMonthLabel(ym))}</div>
       <button class="cal-nav" data-cal-nav="1" aria-label="Próximo mês">›</button></div>
     <div class="cal-grid">${DIAS_SEMANA.map(d=>`<div class="cal-dow">${d}</div>`).join('')}${celulas}</div>
-    <div class="cal-leg">${Object.entries(CAL_TIPOS).filter(([k])=> k!=='etapa' || opts.comEtapa).map(([k,t])=>`<span><i style="background:${t.cor}"></i>${t.label}</span>`).join('')}</div>
+    <div class="cal-leg">${Object.entries(CAL_TIPOS).filter(([k])=> k!=='tema' && (k!=='etapa' || opts.comEtapa)).map(([k,t])=>`<span><i style="background:${t.cor}"></i>${t.label}</span>`).join('')}</div>
   </div>`;
 }
 
@@ -183,3 +183,56 @@ function ci(nome, tam){
 // ícone de cada tipo de sugestão de conteúdo
 const CR_ICONE_SUGESTAO = { reels:'filme', stories:'celular', carrossel:'imagens', post:'camera', tiktok:'musica', outro:'brilho' };
 function iconeSugestao(tipo){ return ci(CR_ICONE_SUGESTAO[tipo] || 'brilho'); }
+
+/* ---------- Pauta do mês (calendário de conteúdos) ----------
+   Cada mês tem um cabeçalho (creator_pauta_mes) e os temas da semana (creator_calendario, tipo "tema").
+   PAUTAS_PADRAO: pautas já prontas; a equipe importa com um clique e edita depois no app. */
+const PAUTAS_PADRAO = {
+  '2026-12': {
+    mes: { ym:'2026-12', titulo:'Calendário de sugestões para creators · Dezembro',
+      objetivo:'Conectar os produtos FourLab aos principais assuntos de dezembro: calor, treinos longos, férias, festas de fim de ano e preparação para novos desafios.',
+      frequencia:'1 vídeo por semana · 3 stories por semana',
+      orientacoes:'Os temas são sugestões e podem ser adaptados livremente.\nCada creator deve buscar uma abordagem própria, evitando conteúdos repetitivos.\nO produto deve aparecer conectado a uma situação real de uso.\nPriorizar autenticidade, boa comunicação e experiências pessoais.\nEvitar apenas mostrar a embalagem sem contextualizar.\nSempre que possível, incluir uma chamada para ação.\nMarcar o perfil da FourLab e utilizar link ou cupom quando disponível.',
+      pdf_url:'assets/creators/calendario-2026-12.pdf' },
+    temas: [
+      { data:'2026-12-01', data_fim:'2026-12-06', titulo:'Calor e hidratação', produto:'Na.K+ Hidratação',
+        caminhos:'Como o creator está adaptando os treinos ao calor.\nA importância de organizar a hidratação durante a atividade.\nComo o Na.K+ faz parte da rotina de treinos.\nHidratação antes, durante ou depois da atividade.\nUma experiência pessoal com treinos em dias quentes.',
+        stories:'Mostrar o clima, o local ou o início do treino.\nCompartilhar uma rotina de hidratação ou o preparo do produto.\nFazer uma pergunta, enquete ou direcionar para conhecer o Na.K+.' },
+      { data:'2026-12-07', data_fim:'2026-12-13', titulo:'Energia para treinos longos', produto:'Energy Gel',
+        caminhos:'O que o creator leva para um treino de maior duração.\nComo organiza sua estratégia de energia.\nQuando costuma utilizar o Energy Gel.\nA praticidade de transportar e consumir o produto.\nA importância de testar a estratégia durante os treinos.',
+        stories:'Mostrar a preparação e os itens que vão para o treino.\nApresentar o Energy Gel ou compartilhar uma dica pessoal.\nInteragir com os seguidores sobre o uso de gel durante treinos.' },
+      { data:'2026-12-14', data_fim:'2026-12-20', titulo:'Treinos nas férias', produto:'Na.K+ e Energy Gel',
+        caminhos:'Como manter algum movimento durante as férias.\nTreinar em viagens ou em lugares diferentes.\nO que o creator leva para treinar fora de casa.\nComo adapta horários e intensidade nessa época.\nEquilíbrio entre treino, descanso e lazer.',
+        stories:'Mostrar o destino ou o local escolhido para treinar.\nCompartilhar a rotina da viagem ou os produtos na mochila.\nPerguntar aos seguidores se eles treinam durante as férias.' },
+      { data:'2026-12-21', data_fim:'2026-12-27', titulo:'Natal, equilíbrio e rotina', produto:'Na.K+ ou Energy Gel',
+        caminhos:'Como conciliar treinos e compromissos de fim de ano.\nUm treino especial antes ou depois do Natal.\nComo manter o movimento sem abrir mão do descanso.\nCuidados com hidratação durante os dias quentes.\nUma mensagem de Natal conectada ao esporte e à saúde.',
+        stories:'Mostrar um momento da rotina de Natal.\nCompartilhar uma caminhada, treino ou atividade leve.\nInteragir com a comunidade e desejar boas festas.' },
+      { data:'2026-12-28', data_fim:'2026-12-31', titulo:'Retrospectiva e novos objetivos', produto:'Na.K+ e Energy Gel',
+        caminhos:'Principais treinos, provas ou conquistas do ano.\nO que o creator aprendeu ao longo da temporada.\nMetas e desafios para 2027.\nComo pretende organizar melhor os treinos e a suplementação.\nUma mensagem de motivação para o início do novo ano.',
+        stories:'Compartilhar a maior conquista esportiva do ano.\nAbrir uma caixa de perguntas sobre metas para 2027.\nMostrar um objetivo pessoal ou convidar o público a compartilhar o seu.' },
+    ],
+  },
+};
+const linhasDe = (t)=> String(t||'').split('\n').map(l=> l.replace(/^[-•]\s*/,'').trim()).filter(Boolean);
+function temasDoMes(calendario, ym){ return calendario.filter(e=> e.tipo==='tema' && (e.data.slice(0,7)===ym || (e.data_fim||e.data).slice(0,7)===ym)).sort((a,b)=> a.data.localeCompare(b.data)); }
+function temaDoDia(calendario, iso){ return calendario.find(e=> e.tipo==='tema' && e.data <= iso && (e.data_fim||e.data) >= iso) || null; }
+function periodoCurto(e){ const d = (x)=> x.slice(8,10) + '/' + x.slice(5,7); return e.data_fim && e.data_fim !== e.data ? `${d(e.data).slice(0,2)} a ${d(e.data_fim)}` : d(e.data); }
+
+/* ---------- Relatório de acompanhamento ---------- */
+const STATUS_REL = {
+  completa:{label:'Completa', cor:'#1f9d63', fundo:'#e3f6ec'}, parcial:{label:'Parcial', cor:'#d98a0b', fundo:'#fff3dc'},
+  pendente:{label:'Pendente', cor:'#e0475f', fundo:'#fde6ea'}, iniciar:{label:'A iniciar', cor:'#7b5cc4', fundo:'#efe9fb'},
+  compensacao:{label:'Compensação', cor:'#7b5cc4', fundo:'#efe9fb'},
+};
+// Vídeos x stories da semana: na Etapa 02 os vídeos de TikTok e Instagram somam juntos
+function contagemSemana(etapa, feito){
+  const et = etapaInfo(etapa); feito = feito || {}; let v = 0, vm = 0, s = 0, sm = 0;
+  (et.metas||[]).forEach(m=>{ const f = Math.min(Number(feito[m.key])||0, m.qtd); if(m.key==='stories'){ s += f; sm += m.qtd; } else { v += f; vm += m.qtd; } });
+  return { v, vm, s, sm };
+}
+// Status automático: a iniciar (kit não chegou) · completa · parcial · pendente
+function statusAutomatico(etapa, feito, kitRecebido){
+  if(!kitRecebido) return 'iniciar';
+  const c = contagemSemana(etapa, feito), tot = c.v + c.s;
+  return tot === 0 ? 'pendente' : (c.v >= c.vm && c.s >= c.sm) ? 'completa' : 'parcial';
+}
