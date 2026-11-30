@@ -1,5 +1,5 @@
 // Edge Function "redefinir-senha": "Esqueci minha senha" sem e-mail (atletas, parceiros e creators).
-// A pessoa confirma quem é com usuário + CPF + 4 últimos dígitos do WhatsApp cadastrado e escolhe a nova senha.
+// A pessoa confirma quem é com usuário (ou e-mail do cadastro) + CPF + 4 últimos dígitos do WhatsApp cadastrado e escolhe a nova senha.
 // Máximo de 5 tentativas erradas por usuário a cada hora (tabela senha_tentativas). Não precisa estar logado.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -13,7 +13,9 @@ Deno.serve(async (req) => {
   try {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
     const { usuario: u, cpf, whats4, nova } = await req.json();
-    const usuario = String(u || "").trim().toLowerCase().replace(/@.*$/, "").replace(/\s+/g, "");
+    const digitado = String(u || "").trim().toLowerCase().replace(/\s+/g, "");
+    const porEmail = /^[^@]+@[^@]+\.[^@]+$/.test(digitado) && !digitado.endsWith(".internal");
+    const usuario = porEmail ? digitado : digitado.replace(/@.*$/, "");
     const senha = String(nova || "");
     if (!usuario || dig(cpf).length !== 11 || dig(whats4).length !== 4) return responder({ error: "Preencha usuário, CPF e os 4 últimos dígitos do WhatsApp." });
     if (senha.length < 6) return responder({ error: "A nova senha precisa ter pelo menos 6 caracteres." });
@@ -26,10 +28,11 @@ Deno.serve(async (req) => {
 
     // creator (portal /creators) ou atleta/parceiro (painel)
     let alvo: { auth: string | null; cpf: string; whats: string } | null = null;
-    const { data: c } = await admin.from("creators").select("auth_user_id, cpf, whatsapp").eq("username", usuario).maybeSingle();
+    const filtro = <T extends { eq: Function; ilike: Function }>(q: T) => (porEmail ? q.ilike("email", usuario) : q.eq("username", usuario));   // e-mail sem diferenciar maiúsculas
+    const { data: c } = await filtro(admin.from("creators").select("auth_user_id, cpf, whatsapp")).not("auth_user_id", "is", null).limit(1).maybeSingle();
     if (c) alvo = { auth: c.auth_user_id, cpf: dig(c.cpf), whats: dig(c.whatsapp) };
     else {
-      const { data: a } = await admin.from("athletes").select("id, auth_user_id, whatsapp").eq("username", usuario).maybeSingle();
+      const { data: a } = await filtro(admin.from("athletes").select("id, auth_user_id, whatsapp")).not("auth_user_id", "is", null).limit(1).maybeSingle();
       if (a) {
         const { data: cad } = await admin.from("atleta_cadastro").select("cpf").eq("athlete_id", a.id).maybeSingle();
         alvo = { auth: a.auth_user_id, cpf: dig(cad?.cpf), whats: dig(a.whatsapp) };
