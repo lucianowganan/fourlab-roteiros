@@ -200,8 +200,8 @@ function telaLogin(){
   $('app').innerHTML = `<div class="login-wrap"><form class="glass login-card" id="formLogin">
     <a href="lpcreators"><img src="assets/creators/logo-fourlab.webp" alt="FourLab Nutrition" style="height:34px; width:auto; display:block; margin:0 auto;"></a>
     <img class="logo-creators" src="assets/creators/logo-creators.webp" alt="Creators">
-    <p class="sub">Plataforma do creator. Entre com o usuário e a senha que o time FourLab te enviou.</p>
-    <div class="fld"><label for="lUser">Usuário</label><input id="lUser" autocomplete="username" autocapitalize="off" placeholder="seu usuário"></div>
+    <p class="sub">Plataforma do creator. Entre com seu usuário (ou e-mail do cadastro) e a senha.</p>
+    <div class="fld"><label for="lUser">Usuário ou e-mail</label><input id="lUser" autocomplete="username" autocapitalize="off" placeholder="seu usuário ou e-mail"></div>
     <div class="fld"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password"></div>
     <button class="btn-c" type="submit" id="btnEntrar" style="width:100%; margin-top:6px;">Entrar</button>
     <div class="login-erro" id="loginErro"></div>
@@ -215,7 +215,7 @@ function telaLogin(){
     const raw = $('lUser').value.trim(), senha = $('lSenha').value, erro = $('loginErro');
     erro.style.display = 'none';
     if(!raw || !senha){ erro.textContent = 'Preencha usuário e senha.'; erro.style.display = 'block'; return; }
-    const email = raw.includes('@') ? raw : `${raw.toLowerCase()}@${DOMINIO_LOGIN_CREATORS}`;
+    const email = await emailDeLogin(raw, DOMINIO_LOGIN_CREATORS);
     const btn = $('btnEntrar'); btn.disabled = true; btn.innerHTML = '<span class="loader-c"></span> Entrando...';
     const { error } = await sb.auth.signInWithPassword({ email, password: senha });
     btn.disabled = false; btn.textContent = 'Entrar';

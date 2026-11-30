@@ -1422,7 +1422,7 @@ function abrirEsqueciSenha(escuro, usuarioInicial){
     <button type="button" id="esqFechar" aria-label="Fechar" style="position:absolute; right:14px; top:14px; width:34px; height:34px; border-radius:10px; border:1px solid ${cor.linha}; background:none; color:${cor.texto}; font-size:18px; cursor:pointer;">&times;</button>
     <h3 style="margin:0 0 6px; font-size:20px; padding-right:40px;">Esqueci minha senha</h3>
     <div style="font-size:13.5px; color:${cor.sub};">Confirme seus dados de cadastro e escolha uma senha nova.</div>
-    ${campo('esqUser','Usuário','autocomplete="username" autocapitalize="off"')}
+    ${campo('esqUser','Usuário ou e-mail do cadastro','autocomplete="username" autocapitalize="off"')}
     ${campo('esqCpf','CPF','inputmode="numeric" maxlength="14" placeholder="000.000.000-00"')}
     ${campo('esqWhats','4 últimos dígitos do seu WhatsApp','inputmode="numeric" maxlength="4" placeholder="0000"')}
     ${campo('esqNova','Nova senha','type="password" autocomplete="new-password" placeholder="mínimo 6 caracteres"')}
@@ -1432,7 +1432,7 @@ function abrirEsqueciSenha(escuro, usuarioInicial){
   </form>`;
   document.body.appendChild(fundo);
   const $e = (id)=> fundo.querySelector('#'+id);
-  if(usuarioInicial) $e('esqUser').value = usuarioInicial.replace(/@.*$/, '');
+  if(usuarioInicial) $e('esqUser').value = usuarioInicial;
   ligarOlhoSenha($e('esqNova'), escuro); ligarOlhoSenha($e('esqNova2'), escuro);
   $e('esqCpf').oninput = (ev)=>{ ev.target.value = fmtCPF(ev.target.value); };
   const fechar = ()=> fundo.remove();
@@ -1441,7 +1441,7 @@ function abrirEsqueciSenha(escuro, usuarioInicial){
   $e('esqForm').onsubmit = async (ev)=>{
     ev.preventDefault();
     const usuario = $e('esqUser').value.trim(), cpf = soDigitos($e('esqCpf').value), whats4 = soDigitos($e('esqWhats').value), nova = $e('esqNova').value;
-    if(!usuario || cpf.length !== 11 || whats4.length !== 4) return msg('Preencha usuário, CPF e os 4 últimos dígitos do WhatsApp.');
+    if(!usuario || cpf.length !== 11 || whats4.length !== 4) return msg('Preencha usuário ou e-mail, CPF e os 4 últimos dígitos do WhatsApp.');
     if(nova.length < 6) return msg('A nova senha precisa ter pelo menos 6 caracteres.');
     if(nova !== $e('esqNova2').value) return msg('As duas senhas estão diferentes.');
     const btn = $e('esqOk'); btn.disabled = true; btn.textContent = 'Trocando...';
@@ -1461,4 +1461,11 @@ function abrirEsqueciSenha(escuro, usuarioInicial){
       btn.disabled = false; btn.textContent = 'Trocar senha';
     }
   };
+}
+// Login por usuário OU e-mail do cadastro: devolve o e-mail de login (interno pra atletas/creators).
+async function emailDeLogin(digitado, dominioUsuario){
+  const raw = String(digitado||'').trim();
+  if(!raw.includes('@')) return `${raw.toLowerCase()}@${dominioUsuario}`;
+  try{ const { data } = await sb.rpc('login_por_email', { p_email: raw }); if(data) return data; }catch(e){}
+  return raw;   // conta da equipe (e-mail de verdade) ou função ainda não criada
 }

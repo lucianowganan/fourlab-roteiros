@@ -65,7 +65,7 @@ async function tryLogin(){
   const errEl = document.getElementById('loginError');
   errEl.style.display = 'none';
   if(!raw || !password){ errEl.textContent = 'Preencha usuário/e-mail e senha'; errEl.style.display = 'block'; return; }
-  const email = raw.includes('@') ? raw : `${raw.toLowerCase()}@atletas.fourlabnutri.internal`;
+  const email = await emailDeLogin(raw, 'atletas.fourlabnutri.internal');
   const btn = document.getElementById('btnLogin');
   btn.disabled = true;
   btn.innerHTML = '<span class="loader"></span> Entrando...';
