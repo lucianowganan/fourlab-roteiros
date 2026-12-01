@@ -236,3 +236,43 @@ function statusAutomatico(etapa, feito, kitRecebido){
   const c = contagemSemana(etapa, feito), tot = c.v + c.s;
   return tot === 0 ? 'pendente' : (c.v >= c.vm && c.s >= c.sm) ? 'completa' : 'parcial';
 }
+
+/* ---------- Sugestões de conteúdo prontas (pauta de dezembro/2026) ----------
+   Entram sozinhas em sugestoes_conteudo como "Só creators" e publicadas (a equipe edita/despublica na tela Sugestões).
+   Seguem o manual: experiência real, sem prometer resultado, chamada pra ação e identificação da parceria. */
+const AUTOR_SUGESTOES_DEZ = 'Programa Creators · pauta dez/2026';
+const FECHO = '\n\n**Na legenda:** marque @fourlabnutri, use #creatorFourLab #FourLabNutri e identifique a parceria.';
+const SUGESTOES_PADRAO = [
+  { titulo:'Meu treino no calor: como eu me hidrato', tipo:'reels', produto:'Na.K+ Hidratação', dificuldade:'facil', fixada:true,
+    objetivo:'Semana 01 · Calor e hidratação. Mostrar como você adapta o treino aos dias quentes e onde o Na.K+ entra na sua rotina.',
+    roteiro:'**Gancho (0-3s):** "Treinar nesse calor sem planejar a hidratação? Comigo não."\n- Mostre o termômetro, o sol ou o horário do treino\n- Prepare o Na.K+ na garrafa e fale como você organiza a hidratação\n- Corte para o treino acontecendo\n- Feche com uma dica sua de treino no calor\n**Chamada:** "Como você se hidrata nos dias quentes? Me conta aqui."'+FECHO,
+    passos:[{texto:'Clima/local do treino (sol, termômetro, relógio)', dica:'Plano aberto, luz natural'},{texto:'Preparo do Na.K+ na garrafa', dica:'Embalagem visível e com as cores reais'},{texto:'Treino acontecendo com a garrafa'},{texto:'Fala final com a sua dica pessoal'}] },
+  { titulo:'Stories: minha rotina de hidratação de hoje', tipo:'stories', produto:'Na.K+ Hidratação', dificuldade:'facil',
+    objetivo:'Semana 01 · Sequência simples de 3 stories mostrando a hidratação no dia de treino, com interação no final.',
+    roteiro:'- **Story 1:** clima ou local do treino ("hoje vai ser quente")\n- **Story 2:** preparo do Na.K+ e quando você toma (antes, durante ou depois)\n- **Story 3:** enquete "Você planeja sua hidratação?" Sim / Às vezes / Nunca'+FECHO,
+    passos:[{texto:'Clima / início do treino'},{texto:'Preparo do produto', dica:'Mostre o rótulo por 2 segundos'},{texto:'Enquete com a comunidade'}] },
+  { titulo:'O que levo para um treino longo', tipo:'reels', produto:'Energy Gel', dificuldade:'facil', fixada:true,
+    objetivo:'Semana 02 · Energia para treinos longos. Mostrar a mochila ou o bolso de um treino de longa duração e a sua estratégia de energia.',
+    roteiro:'**Gancho:** "Tudo o que vai comigo num treino de [X] horas."\n- Itens um a um em cima da mesa (capacete, garrafa, ferramentas, géis)\n- Explique quando você costuma usar o Energy Gel no treino\n- Mostre a praticidade de levar e consumir\n- Reforce: "estratégia a gente testa no treino, não no dia da prova"\n**Chamada:** "E você, o que não pode faltar no seu longão?"'+FECHO,
+    passos:[{texto:'Mesa com tudo espalhado (visão de cima)', dica:'Câmera fixa, tipo flat lay'},{texto:'Item por item, com fala rápida'},{texto:'Energy Gel no bolso da camisa / mochila'},{texto:'Saída para o treino'}] },
+  { titulo:'TikTok: gel na prática, sem enrolação', tipo:'tiktok', produto:'Energy Gel', dificuldade:'facil',
+    objetivo:'Semana 02 · Vídeo curto e direto mostrando o uso real do gel durante o treino (bom para o Carrinho Laranja na Etapa 02).',
+    roteiro:'- Abra já em movimento (pedalando ou correndo)\n- Pare, pegue o gel, abra e consuma em poucos segundos\n- Fala curta: em que momento do treino você usa e por quê\n- Feche com o sabor que você mais gosta\n**Não diga** que o produto melhora performance: conte a sua experiência.'+FECHO,
+    passos:[{texto:'Em movimento'},{texto:'Pausa e consumo do gel', dica:'Close na embalagem'},{texto:'Fala rápida sobre o momento de uso'}] },
+  { titulo:'Treino nas férias: o que vai na mala', tipo:'carrossel', produto:'Na.K+ e Energy Gel', dificuldade:'facil',
+    objetivo:'Semana 03 · Treinos nas férias. Carrossel mostrando como manter o movimento viajando, sem neura.',
+    roteiro:'- **Slide 1:** "Férias sem parar de treinar (nem de descansar)"\n- **Slide 2:** o destino ou o lugar escolhido para treinar\n- **Slide 3:** o que vai na mala de treino (com Na.K+ e gel)\n- **Slide 4:** como você adapta horário e intensidade\n- **Slide 5:** pergunta: "Você treina nas férias?"'+FECHO,
+    passos:[{texto:'Capa com a frase'},{texto:'Destino / local'},{texto:'Mala de treino aberta', dica:'Produtos visíveis'},{texto:'Sua adaptação de rotina'},{texto:'Pergunta para a comunidade'}] },
+  { titulo:'Natal ativo: um treino leve antes da ceia', tipo:'reels', produto:'Na.K+ ou Energy Gel', dificuldade:'facil',
+    objetivo:'Semana 04 · Natal, equilíbrio e rotina. Conteúdo leve mostrando que dá pra manter o movimento curtindo as festas.',
+    roteiro:'**Gancho:** "Dia 24 também é dia de se mexer (do jeito leve)."\n- Um pedal, corrida ou caminhada curta com a família ou amigos\n- Hidratação no meio do caminho (dia quente)\n- Fala sobre equilíbrio entre treino, descanso e festa\n**Chamada:** "Boas festas! Quem também vai treinar no feriado?"'+FECHO,
+    passos:[{texto:'Saída para o treino leve'},{texto:'Momento de hidratação'},{texto:'Mensagem de boas festas'}] },
+  { titulo:'Minha retrospectiva esportiva de 2026', tipo:'carrossel', produto:'Na.K+ e Energy Gel', dificuldade:'medio', fixada:true,
+    objetivo:'Semana 05 · Retrospectiva e novos objetivos. As principais conquistas, aprendizados e metas para 2027.',
+    roteiro:'- **Slide 1:** "Meu 2026 em treinos"\n- **Slide 2:** a prova ou o treino mais marcante (foto)\n- **Slide 3:** o maior aprendizado da temporada\n- **Slide 4:** o que mudou na sua rotina de hidratação e energia\n- **Slide 5:** metas para 2027\n- **Slide 6:** "Qual é a sua meta? Comenta aqui"'+FECHO,
+    passos:[{texto:'Capa'},{texto:'Momento marcante'},{texto:'Aprendizado'},{texto:'Rotina com os produtos'},{texto:'Metas 2027'},{texto:'Chamada para comentar'}] },
+  { titulo:'Stories: caixa de perguntas sobre metas 2027', tipo:'stories', produto:'', dificuldade:'facil',
+    objetivo:'Semana 05 · Fechar o ano conversando com a comunidade sobre os desafios do ano novo.',
+    roteiro:'- **Story 1:** sua maior conquista esportiva do ano\n- **Story 2:** caixa de perguntas "Qual sua meta pra 2027?"\n- **Story 3:** responda algumas e conte a sua meta (e como vai se organizar nos treinos)'+FECHO,
+    passos:[{texto:'Conquista do ano'},{texto:'Caixa de perguntas'},{texto:'Respostas + sua meta'}] },
+];
