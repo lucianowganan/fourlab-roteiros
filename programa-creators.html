@@ -84,6 +84,17 @@ function creatorById(id){ return State.creators.find(c=>c.id===id); }
 function autor(){ return (State.profile && State.profile.nome) || 'Equipe'; }
 
 /* ---------- Dados ---------- */
+// Sugestões prontas da pauta: entram uma vez (pelo título + autor), publicadas como "Só creators"
+async function garantirSugestoesPadrao(){
+  const { data, error } = await sb.from('sugestoes_conteudo').select('titulo').eq('autor', AUTOR_SUGESTOES_DEZ);
+  if(error) return;   // tabela ou opção "Só creators" (parte 8) ainda não existem
+  const tem = new Set((data||[]).map(x=> x.titulo));
+  const faltam = SUGESTOES_PADRAO.filter(x=> !tem.has(x.titulo)).map(x=> ({ referencias:'', capa_url:'', pontos:0, fixada:false, ...x,
+    publico:'creators', publicada:true, autor:AUTOR_SUGESTOES_DEZ }));
+  if(!faltam.length) return;
+  const r = await sb.from('sugestoes_conteudo').insert(faltam);
+  if(r.error) console.error('sugestões padrão', r.error);
+}
 async function carregarTudo(){
   const r = await Promise.all([
     sb.from('creators').select('*').order('position').order('created_at', {ascending:false}),
@@ -101,6 +112,7 @@ async function carregarTudo(){
   State.entregas = r[5].error ? [] : (r[5].data || []);   // parte 9 da migração
   State.pautaOk = !r[6].error; State.pautas = r[6].data || []; State.relatorio = r[7].error ? [] : (r[7].data || []);   // parte 10
   // Pautas prontas (ex.: dezembro) entram sozinhas no mês atual e no próximo, se ainda não existirem
+  await garantirSugestoesPadrao();
   if(State.pautaOk){ for(const ym of [todayISO().slice(0,7), addMonths(todayISO().slice(0,7), 1)]){
     const pronta = PAUTAS_PADRAO[ym]; if(!pronta || temasDoMes(State.calendario, ym).length) continue;
     const r1 = await sb.from('creator_pauta_mes').upsert({ ...pronta.mes, updated_at:new Date().toISOString() }).select().single();
