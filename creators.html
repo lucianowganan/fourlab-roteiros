@@ -522,7 +522,7 @@ function abrirSugestao(id){
     ${x.objetivo ? `<p style="color:var(--c-muted); margin:10px 0 0;">${escHtml(x.objetivo)}</p>` : ''}
     ${passos.length ? `<div class="sec-mini">Passo a passo · ${passos.length} ${passos.length===1 ? t.passo.toLowerCase() : t.plural}</div>
       <div class="telas">${passos.map((p, i)=>`<div class="tela"><div class="img" style="aspect-ratio:${t.proporcao}; ${p.imagem?`background-image:url('${escHtml(p.imagem)}')`:''}">${p.imagem?'':`${t.passo} ${i+1}`}</div>
-        <div class="tx"><b>${t.passo} ${i+1}</b>${p.texto?`<div style="margin-top:4px;">${escHtml(p.texto)}</div>`:''}${p.dica?`<div class="dica">${ci('lampada', 13)} ${escHtml(p.dica)}</div>`:''}</div></div>`).join('')}</div>` : ''}
+        <div class="tx"><b>${t.passo} ${i+1}</b>${p.texto?`<div style="margin-top:4px; white-space:pre-line;">${escHtml(p.texto)}</div>`:''}${p.dica?`<div class="dica">${ci('lampada', 13)} ${escHtml(p.dica)}</div>`:''}</div></div>`).join('')}</div>` : ''}
     ${x.roteiro ? `<div class="sec-mini" style="display:flex; justify-content:space-between; align-items:center;">Roteiro / texto <button class="btn-c sm ghost" id="copiarRoteiro">Copiar</button></div><div class="roteiro-c">${textoRicoHtml(x.roteiro)}</div>` : ''}
     ${refs.length ? `<div class="sec-mini">Inspirações</div>${refs.map(r=> /^https?:\/\//.test(r) ? `<div style="margin:4px 0;"><a href="${escHtml(r)}" target="_blank" rel="noopener">${ci('link', 13)} ${escHtml(r.replace(/^https?:\/\/(www\.)?/,''))}</a></div>` : `<div style="margin:4px 0;">• ${escHtml(r)}</div>`).join('')}` : ''}
     <div style="margin-top:22px; font-size:12.5px; color:var(--c-muted);">Lembre do <a href="#manual">manual da marca</a> e das hashtags #creatorFourLab #FourLabNutri.</div>`;

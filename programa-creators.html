@@ -86,8 +86,11 @@ function autor(){ return (State.profile && State.profile.nome) || 'Equipe'; }
 /* ---------- Dados ---------- */
 // Sugestões prontas da pauta: entram uma vez (pelo título + autor), publicadas como "Só creators"
 async function garantirSugestoesPadrao(){
-  const { data, error } = await sb.from('sugestoes_conteudo').select('titulo').eq('autor', AUTOR_SUGESTOES_DEZ);
+  const { data, error } = await sb.from('sugestoes_conteudo').select('id, titulo, passos').eq('autor', AUTOR_SUGESTOES_DEZ);
   if(error) return;   // tabela ou opção "Só creators" (parte 8) ainda não existem
+  // atualiza as que ainda estão na versão antiga (sem o exemplo "Filme:" nos passos)
+  for(const x of (data||[])){ const novo = SUGESTOES_PADRAO.find(y=> y.titulo===x.titulo);
+    if(novo && !JSON.stringify(x.passos||[]).includes('Filme:')){ const { fixada, ...campos } = novo; await sb.from('sugestoes_conteudo').update(campos).eq('id', x.id); } }
   const tem = new Set((data||[]).map(x=> x.titulo));
   const faltam = SUGESTOES_PADRAO.filter(x=> !tem.has(x.titulo)).map(x=> ({ referencias:'', capa_url:'', pontos:0, fixada:false, ...x,
     publico:'creators', publicada:true, autor:AUTOR_SUGESTOES_DEZ }));
