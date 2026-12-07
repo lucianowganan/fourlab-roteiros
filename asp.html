@@ -25,11 +25,11 @@
   .of{grid-template-columns:1fr 1fr} .of a{flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:118px} .of a:hover{border-color:var(--destaque)}
   .rod{text-align:center;font-size:12px;color:rgba(255,255,255,.4);margin-top:34px;line-height:1.6}
   @media(max-width:420px){ .cupom{font-size:23px;letter-spacing:1px} .of{grid-template-columns:1fr} .of a{min-height:0} h1{font-size:23px} }
+  .of a{padding:0;overflow:hidden} .of a>div,.of a>i{padding:0 16px} .of a>div{padding-top:14px} .of a>i{padding-bottom:14px} .foto{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#1d1717}
 </style></head><body><div class="box">
   <div class="marca"><img id="logo" alt="FourLab"><span class="x">×</span><img src="assets/aura-logo.png" alt="AURA Consultoria" style="height:40px;"></div>
   <div class="ev">ASP EXPERIENCE</div>
   <div id="tela"></div>
-  <div class="rod">FourLab Nutrition × AURA Consultoria · ASP Experience<br>Cupom pessoal e intransferível, válido para 1 compra em fourlabnutri.com.br</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="shared.js"></script>
@@ -38,12 +38,12 @@ const EVENTO = 'asp';
 const LOJA = 'https://www.fourlabnutri.com.br';
 // Ofertas que aparecem junto com o cupom (troque nome, descrição e link à vontade)
 const OFERTAS = [
-  { nome:'Creatina', desc:'Força e performance em todo treino', link: LOJA },
-  { nome:'Energy Gel sachê', desc:'Energia rápida no bolso da camisa', link: LOJA },
-  { nome:'Energy Gel Squeeze', desc:'Energia prática pros treinos longos', link: LOJA },
-  { nome:'Na.K+', desc:'Sódio e potássio pra repor o que você sua', link: LOJA },
-  { nome:'HydraFour', desc:'Hidroeletrolítico com 24g de carbo', link: LOJA },
-  { nome:'C90', desc:'Mais carbo e eletrólitos pros dias quentes', link: LOJA },
+  { nome:'Creatina', img:'creatina', desc:'Mais força e potência nos treinos. 3g por dia, todos os dias.', link: LOJA+'/creatina-300g-62fa83feb0a20/p' },
+  { nome:'Energy Gel sachê', img:'gel-sache', desc:'Energia rápida no meio do treino ou da prova. Cabe no bolso.', link: LOJA+'/pre-venda-energy-gel-fourlab-display-com-10-saches-de-35g/p' },
+  { nome:'Energy Gel Squeeze', img:'gel-squeeze', desc:'500g de gel com squeeze GO de 120ml. Você dosa quanto quer.', link: LOJA+'/combo-energy-gel-500g-squeeze-fourlab-go-120ml/p' },
+  { nome:'Na.K+', img:'nak', desc:'Sódio e potássio para repor o que sai no suor e evitar cãibra.', link: LOJA+'/nak-7g-display-com-12-saches/p' },
+  { nome:'HydraFour', img:'hydrafour', desc:'Hidratação com carboidrato e eletrólitos para treinos longos.', link: LOJA+'/hydrafour-pote-700-gramas/p' },
+  { nome:'C90', img:'c90', desc:'Carboidrato de alta dose para render mais nos dias pesados.', link: LOJA+'/C90-FourLab-Pote-1kg/p' },
 ];
 document.getElementById('logo').src = LOGO_SIMBOLO_BRANCO;
 const tela = document.getElementById('tela');
@@ -70,8 +70,8 @@ function mostrar(c){
       <button id="copiar">Copiar cupom</button><a class="btn sec" href="${LOJA}" target="_blank" rel="noopener">Ir para a loja e usar</a>
       <div class="info"><span>${c.desconto}% em todo o site</span><span>Válido para 1 compra</span><span>Uso pessoal</span></div></div>
     <h2 style="font-size:18px;margin:30px 0 4px;">Recomendados para o seu treino</h2><p style="font-size:13.5px;margin:0;">Todos com ${c.desconto}% OFF usando o seu cupom.</p>
-    <div class="of">${OFERTAS.map(o=>`<a href="${o.link}" target="_blank" rel="noopener"><div><b>${escHtml(o.nome)}</b><br><span>${escHtml(o.desc)}</span></div><i>${c.desconto}% OFF</i></a>`).join('')}</div>
-    <p style="font-size:12px;margin-top:16px;">Use o código no carrinho, no campo “cupom de desconto”.</p>`;
+    <div class="of">${OFERTAS.map(o=>`<a href="${o.link}" target="_blank" rel="noopener"><img class="foto" src="assets/produtos/${o.img}.jpg" alt="" onerror="this.remove()"><div><b>${escHtml(o.nome)}</b><br><span>${escHtml(o.desc)}</span></div><i>${c.desconto}% OFF</i></a>`).join('')}</div>
+    <p style="font-size:12px;margin-top:16px;text-align:center;">Use o código no carrinho, no campo “cupom de desconto”.</p>`;
   document.getElementById('copiar').onclick = (e)=> navigator.clipboard.writeText(c.cupom).then(()=>{ e.target.textContent = 'Cupom copiado'; });
 }
 // Equipe: atleta.fourlabnutrition.com.br/asp?admin (logado no painel) cria na Yampi os cupons que faltam
