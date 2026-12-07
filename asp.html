@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASP Experience · Seu cupom FourLab</title>
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#140e10">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800&family=Maven+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* cores do evento — troque aqui quando chegar a identidade do ASP Experience */
+  :root{ --fundo:#0b0909; --card:#171313; --texto:#fff; --suave:rgba(255,255,255,.62); --destaque:#c9a24d; --destaque2:#e8c877; }
+  *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% -10%,#3a2c12,var(--fundo) 55%);color:var(--texto);font-family:'Maven Pro',Arial,sans-serif;display:flex;justify-content:center;padding:28px 16px}
+  .box{width:100%;max-width:460px} h1,h2,.cupom{font-family:Montserrat,Arial,sans-serif} h1{font-size:26px;margin:14px 0 6px;line-height:1.15} p{color:var(--suave);margin:0 0 18px;line-height:1.5}
+  .marca{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:6px} .marca img{height:34px} .marca .x{color:var(--destaque);font-size:18px}
+  .ev{text-align:center;font-size:11px;letter-spacing:4px;color:var(--destaque);font-weight:800;margin-bottom:8px} h1{text-align:center} .box>#tela>p{text-align:center}
+  .card{background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:22px}
+  input{width:100%;padding:15px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.15);background:#0e0a0b;color:#fff;font-size:16px;outline:none} input:focus{border-color:var(--destaque)}
+  button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:15px;border:0;border-radius:14px;font-weight:800;font-size:15px;cursor:pointer;text-decoration:none;color:#0b0909;background:linear-gradient(90deg,var(--destaque),var(--destaque2))}
+  .sec{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.2)} .erro{color:#ff8a7a;font-size:13.5px;margin-top:10px;min-height:18px}
+  .cupom{font-size:30px;letter-spacing:2px;text-align:center;padding:18px;border:2px dashed var(--destaque);border-radius:16px;margin:14px 0 4px;color:var(--destaque2)}
+  .of{display:grid;gap:10px;margin-top:18px} .of a{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0e0a0b;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px 16px;color:#fff;text-decoration:none}
+  .of b{font-family:Montserrat,Arial,sans-serif} .of span{color:var(--suave);font-size:12.5px} .of i{font-style:normal;color:var(--destaque2);font-weight:800;white-space:nowrap}
+</style></head><body><div class="box">
+  <div class="marca"><img id="logo" alt="FourLab"><span class="x">×</span><img src="assets/aura-logo.png" alt="AURA Consultoria" style="height:40px;"></div>
+  <div class="ev">ASP EXPERIENCE</div>
+  <div id="tela"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="shared.js"></script>
+<script>
+const EVENTO = 'asp';
+const LOJA = 'https://www.fourlabnutri.com.br';
+// Ofertas que aparecem junto com o cupom (troque nome, descrição e link à vontade)
+const OFERTAS = [
+  { nome:'Creatina', desc:'Força e performance em todo treino', link: LOJA },
+  { nome:'Energy Gel sachê', desc:'Energia rápida no bolso da camisa', link: LOJA },
+  { nome:'Energy Gel Squeeze', desc:'Energia prática pros treinos longos', link: LOJA },
+  { nome:'Na.K+', desc:'Sódio e potássio pra repor o que você sua', link: LOJA },
+  { nome:'HydraFour', desc:'Hidroeletrolítico com 24g de carbo', link: LOJA },
+  { nome:'C90', desc:'Mais carbo e eletrólitos pros dias quentes', link: LOJA },
+];
+document.getElementById('logo').src = LOGO_SIMBOLO_BRANCO;
+const tela = document.getElementById('tela');
+function busca(){
+  tela.innerHTML = `<h1>Você ganhou desconto na roleta! 🎉</h1><p>Digite seu telefone com DDD (ou seu nome completo) pra ver o seu cupom exclusivo.</p>
+    <div class="card"><input id="q" inputmode="text" autocomplete="tel" placeholder="(11) 99999-9999 ou nome completo">
+      <button id="ver">Ver meu cupom</button><div class="erro" id="erro"></div></div>`;
+  const q = document.getElementById('q'), b = document.getElementById('ver');
+  q.onkeydown = (e)=>{ if(e.key==='Enter') b.click(); };
+  b.onclick = async ()=>{
+    const v = q.value.trim(); if(!v) return;
+    b.disabled = true; b.textContent = 'Buscando…';
+    const { data, error } = await sb.rpc('buscar_cupom_evento', { p_evento:EVENTO, p_busca:v });
+    b.disabled = false; b.textContent = 'Ver meu cupom';
+    const c = (data||[])[0];
+    if(error || !c){ document.getElementById('erro').textContent = 'Não encontramos um cupom com esse dado. Confira o telefone com DDD ou fale com a equipe.'; return; }
+    mostrar(c);
+  };
+}
+function mostrar(c){
+  tela.innerHTML = `<h1>${escHtml(c.nome)}, seu cupom chegou!</h1><p>${c.desconto}% de desconto no site da FourLab. Vale 1 uso, só pra você.</p>
+    <div class="card"><div class="cupom">${escHtml(c.cupom)}</div>
+      <button id="copiar">Copiar cupom</button><a class="btn sec" href="${LOJA}" target="_blank" rel="noopener">Ir pra loja e usar</a></div>
+    <h2 style="font-size:17px;margin:24px 0 0;">Aproveite com ${c.desconto}% OFF</h2>
+    <div class="of">${OFERTAS.map(o=>`<a href="${o.link}" target="_blank" rel="noopener"><div><b>${escHtml(o.nome)}</b><br><span>${escHtml(o.desc)}</span></div><i>${c.desconto}% OFF →</i></a>`).join('')}</div>
+    <p style="font-size:12px;margin-top:16px;">Use o código no carrinho, no campo “cupom de desconto”.</p>`;
+  document.getElementById('copiar').onclick = (e)=> navigator.clipboard.writeText(c.cupom).then(()=>{ e.target.textContent = 'Copiado ✓'; });
+}
+// Equipe: atleta.fourlabnutrition.com.br/asp?admin (logado no painel) cria na Yampi os cupons que faltam
+if(new URLSearchParams(location.search).has('admin')){
+  const b = document.createElement('button'); b.className = 'sec'; b.textContent = 'Equipe: criar cupons na Yampi'; document.querySelector('.box').appendChild(b);
+  b.onclick = async ()=>{ b.disabled = true; b.textContent = 'Criando…';
+    const { data, error } = await invocarFuncao('criar-cupons-evento', { evento:EVENTO });
+    const r = data?.resultados || []; b.disabled = false;
+    b.textContent = error || data?.error ? (data?.error || error.message) : `${r.filter(x=>x.ok).length} cupom(ns) ok${r.some(x=>!x.ok) ? ' · erro: ' + r.filter(x=>!x.ok).map(x=>x.cupom+' ('+x.erro+')').join(', ') : ''}`; };
+}
+busca();
+</script></body></html>
