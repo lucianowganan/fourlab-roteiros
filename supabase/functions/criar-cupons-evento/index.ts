@@ -29,6 +29,8 @@ async function criar(codigo: string, pct: number, usos: number | null, descricao
   if (modelo === undefined) modelo = (await yampi("GET", `${CAMINHO}?limit=1`).catch(() => null))?.data?.[0] || null;
   const base: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(modelo || {})) if (v !== null && typeof v !== "object" && !/^(id|created|updated|deleted|used|uses_count|usages_count)/.test(k)) base[k] = v;
+  const dt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+  base.start_at = dt(new Date(Date.now() - 864e5)); base.end_at = dt(new Date(Date.now() + 60 * 864e5));   // válido por 60 dias
   const corpo: Record<string, unknown> = { ...base, code: codigo, name: descricao, description: descricao, value: pct, type: "p", active: true, auto_apply: false };
   if (usos) { corpo.usages_limit = usos; corpo.max_uses = usos; corpo.uses_per_customer = usos; }
   return await yampi("POST", CAMINHO, corpo);
