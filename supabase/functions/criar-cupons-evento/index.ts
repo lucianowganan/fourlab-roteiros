@@ -14,7 +14,7 @@ async function yampi(metodo: string, caminho: string, corpo?: unknown) {
   const r = await fetch(BASE + caminho, { method: metodo, headers: { "User-Token": token, "User-Secret-Key": segredo, "Content-Type": "application/json", Accept: "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const det = d?.errors ? Object.values(d.errors).flat().join(" ") : (d?.message || d?.error || "sem detalhe");
+    const det = d?.errors ? Object.entries(d.errors).map(([k, v]) => `${k}: ${[v].flat().join(" ")}`).join(" | ") : (d?.message || d?.error || "sem detalhe");
     throw new Error(`Yampi respondeu ${r.status} em ${caminho}: ${det}`);
   }
   return d;
@@ -23,8 +23,15 @@ async function existe(codigo: string) {
   const d = await yampi("GET", `${CAMINHO}?q=${encodeURIComponent(codigo)}&limit=50`);
   return (d?.data || []).some((c: { code?: string }) => String(c?.code || "").toUpperCase() === codigo);
 }
+// deno-lint-ignore no-explicit-any
+let modelo: any = undefined;   // um cupom que já existe na Yampi, usado como molde dos campos obrigatórios
 async function criar(codigo: string, pct: number, usos: number | null, descricao: string) {
-  const corpo: Record<string, unknown> = { code: codigo, name: descricao, description: descricao, value: pct, type: "p", active: true, auto_apply: false };
+  if (modelo === undefined) modelo = (await yampi("GET", `${CAMINHO}?limit=1`).catch(() => null))?.data?.[0] || null;
+  const base: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(modelo || {})) if (v !== null && typeof v !== "object" && !/^(id|created|updated|deleted|used|uses_count|usages_count)/.test(k)) base[k] = v;
+  const dt = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+  base.start_at = dt(new Date(Date.now() - 864e5)); base.end_at = dt(new Date(Date.now() + 60 * 864e5));   // válido por 60 dias
+  const corpo: Record<string, unknown> = { ...base, code: codigo, name: descricao, description: descricao, value: pct, type: "p", active: true, auto_apply: false };
   if (usos) { corpo.usages_limit = usos; corpo.max_uses = usos; corpo.uses_per_customer = usos; }
   return await yampi("POST", CAMINHO, corpo);
 }
